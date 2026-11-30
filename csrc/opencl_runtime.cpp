@@ -3023,6 +3023,36 @@ void nll_loss(const NllLoss& args) {
                   static_cast<cl_uint>(args.grad.buffer != nullptr), static_cast<cl_uint>(args.mean));
 }
 
+static bool try_split_k_matmul(cl_mem output, MatrixView left, MatrixView right,
+                               cl_ulong rows, cl_ulong columns, cl_ulong inner) {
+    // Use the existing subgroup GEMM with K slices submitted as batches. Narrow
+    // outputs otherwise generate too few workgroups to occupy Xe-LP on deep K.
+    if (!device().reqd_sg8 || inner < 4096 || rows % 128 || columns % matmul_block_size ||
+        left.column_stride != 1 || right.column_stride != 1) return false;
+    const auto tile_count = (rows / 128) * (columns / matmul_block_size);
+    if (tile_count < 8 || tile_count >= 64) return false;
+    constexpr cl_ulong workspace_elements = 2 * 1024 * 1024;
+    const auto elements = rows * columns;
+    for (const cl_ulong slices : {2, 4, 8}) {
+        if (tile_count * slices < 96 || inner % (slices * matmul_tile_size) ||
+            elements > workspace_elements / slices) continue;
+        std::unique_ptr<void, decltype(&release)> workspace(nullptr, release);
+        try {
+            workspace.reset(allocate(elements * slices * sizeof(cl_float)));
+        } catch (const c10::OutOfMemoryError&) {
+            return false;
+        }
+        const auto partial = static_cast<cl_mem>(workspace.get());
+        const auto slice_k = inner / slices;
+        left.batch_stride = slice_k * left.column_stride;
+        right.batch_stride = slice_k * right.row_stride;
+        runtime().run_matmul(partial, left, right, slices, rows, columns, slice_k, {}, 1.0f, 0.0f, false);
+        sum_2d_dim0(output, partial, 0, static_cast<cl_int>(slices), static_cast<cl_int>(elements), false);
+        return true;
+    }
+    return false;
+}
+
 void matrix_multiply(
     cl_mem output, MatrixView left, MatrixView right,
     cl_ulong batches, cl_ulong rows, cl_ulong columns, cl_ulong inner,
@@ -3039,6 +3069,8 @@ void matrix_multiply(
         }
         return;
     }
+    if (!fp16 && batches == 1 && !bias.buffer && alpha == 1.0f && beta == 0.0f &&
+        try_split_k_matmul(output, left, right, rows, columns, inner)) return;
     runtime().run_matmul(output, left, right, batches, rows, columns, inner, bias, alpha, beta, fp16);
 }
 

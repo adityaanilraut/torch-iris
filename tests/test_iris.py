@@ -72,6 +72,15 @@ class IrisTests(unittest.TestCase):
                     for result, ref in zip(actual, expected):
                         torch.testing.assert_close(result.cpu(), ref.to(dtype), rtol=2e-3, atol=3e-4)
 
+    def test_deep_k_matmul_with_storage_offsets(self):
+        rng = torch.Generator().manual_seed(302)
+        left = torch.rand(258, 4128, generator=rng) - 0.5
+        right = torch.rand(4100, 520, generator=rng) - 0.5
+        a, b = left[1:257, 16:4112], right[2:4098, 3:515]
+        expected = a @ b
+        actual = left.to("iris")[1:257, 16:4112] @ right.to("iris")[2:4098, 3:515]
+        torch.testing.assert_close(actual.cpu(), expected, rtol=5e-4, atol=8e-5)
+
     def test_singleton_reduction_uses_fresh_storage(self):
         cpu = torch.linspace(-2, 2, 2 * 3 * 7).view(2, 3, 7)[1:]
         iris = torch.cat((cpu, cpu)).to("iris")[1:]
