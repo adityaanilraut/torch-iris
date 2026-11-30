@@ -418,6 +418,7 @@ public:
         check(cl().clEnqueueFillBuffer(queues_.front().handle.get(), error_flag_.get(),
                                        &zero_flag, sizeof(zero_flag), 0, sizeof(zero_flag),
                                        0, nullptr, nullptr), "init error flag");
+        ++queues_.front().generation;
         initialized.store(true, std::memory_order_release);
     }
 
@@ -556,6 +557,38 @@ public:
         stats_.peak_reserved_bytes = stats_.allocated_bytes + stats_.cached_bytes;
     }
 
+    void begin_kernel_profile() {
+        const std::lock_guard lock(mutex_);
+        TORCH_CHECK(!profile_enabled_, "Iris kernel profiling is already active");
+        profile_events_.reserve(profile_capacity_);
+        profile_dropped_ = 0;
+        profile_enabled_ = true;
+    }
+
+    KernelProfile end_kernel_profile() {
+        std::vector<ProfileEvent> events;
+        KernelProfile profile;
+        {
+            const std::lock_guard lock(mutex_);
+            TORCH_CHECK(profile_enabled_, "Iris kernel profiling is not active");
+            profile_enabled_ = false;
+            events.swap(profile_events_);
+            profile.dropped = profile_dropped_;
+        }
+        profile.samples.reserve(events.size());
+        for (auto& entry : events) {
+            const auto event = entry.event.get();
+            check(cl().clWaitForEvents(1, &event), "wait for profiled OpenCL command");
+            cl_ulong start = 0, end = 0;
+            check(cl().clGetEventProfilingInfo(event, CL_PROFILING_COMMAND_START, sizeof(start), &start, nullptr),
+                  "read profiled OpenCL command start");
+            check(cl().clGetEventProfilingInfo(event, CL_PROFILING_COMMAND_END, sizeof(end), &end, nullptr),
+                  "read profiled OpenCL command end");
+            profile.samples.push_back({std::move(entry.name), end - start});
+        }
+        return profile;
+    }
+
     std::int64_t new_queue() {
         const std::lock_guard lock(mutex_);
         queues_.push_back({make_queue()});
@@ -581,11 +614,15 @@ public:
     void synchronize_all() {
         const std::lock_guard lock(mutex_);
         for (const auto& queue : queues_) {
-            check(cl().clFlush(queue.handle.get()), "flush queue");
+            if (queue.completed_generation != queue.generation) {
+                check(cl().clFlush(queue.handle.get()), "flush queue");
+            }
         }
         for (auto& queue : queues_) {
-            check(cl().clFinish(queue.handle.get()), "finish queue");
-            queue.completed_generation = queue.generation;
+            if (queue.completed_generation != queue.generation) {
+                check(cl().clFinish(queue.handle.get()), "finish queue");
+                queue.completed_generation = queue.generation;
+            }
         }
         reap_transfers();
         if (pending_nll_error_check_) {
@@ -654,7 +691,9 @@ public:
 
     void unpin(void* address) noexcept {
         const std::lock_guard lock(mutex_);
-        pinned_.erase(reinterpret_cast<std::uintptr_t>(address));
+        if (pinned_.erase(reinterpret_cast<std::uintptr_t>(address))) {
+            ++queues_.front().generation;
+        }
     }
 
     bool is_pinned(const void* address) {
@@ -715,6 +754,22 @@ public:
         check(command(queue.handle.get()), action);
         ++queue.generation;
         reap_transfers();
+    }
+
+    // Called by command submission while holding the runtime mutex.
+    template <typename Command>
+    cl_int profile_command(std::string_view name, Command command) {
+        if (!profile_enabled_) return command(nullptr);
+        if (profile_events_.size() == profile_capacity_) {
+            ++profile_dropped_;
+            return command(nullptr);
+        }
+        ProfileEvent entry{std::string(name), {}};
+        cl_event event = nullptr;
+        const auto status = command(&event);
+        entry.event.reset(event);
+        if (status == CL_SUCCESS) profile_events_.push_back(std::move(entry));
+        return status;
     }
 
     template <std::size_t Rank, typename... Args>
@@ -929,11 +984,13 @@ private:
     }
 
     void reap_transfers() {
-        std::erase_if(pending_, [](const PendingTransfer& transfer) {
+        const auto removed = std::erase_if(pending_, [](const PendingTransfer& transfer) {
             cl_int status = CL_QUEUED;
             return cl().clGetEventInfo(transfer.event.get(), CL_EVENT_COMMAND_EXECUTION_STATUS,
                                         sizeof(status), &status, nullptr) == CL_SUCCESS && status <= CL_COMPLETE;
         });
+        // Dropping a transfer's last pinned owner can enqueue an unmap on the default queue.
+        if (removed) ++queues_.front().generation;
     }
 
     template <std::size_t Rank, typename... Args>
@@ -943,9 +1000,10 @@ private:
         cl_uint index = 0;
         (note_kernel_argument(args), ...);
         (check(cl().clSetKernelArg(function, index++, sizeof(args), &args), name), ...);
-        const auto status = cl().clEnqueueNDRangeKernel(
-            queue, function, static_cast<cl_uint>(Rank), nullptr, size, local,
-            0, nullptr, nullptr);
+        const auto status = profile_command(name, [&](cl_event* event) {
+            return cl().clEnqueueNDRangeKernel(queue, function, static_cast<cl_uint>(Rank), nullptr,
+                                               size, local, 0, nullptr, event);
+        });
         if (status == CL_SUCCESS) {
             submissions.fetch_add(1, std::memory_order_relaxed);
             return status;
@@ -1167,6 +1225,14 @@ private:
     std::unordered_map<std::string_view, Kernel> kernels_;
     std::unordered_map<const char*, cl_kernel> kernel_ptr_cache_;
     std::mutex mutex_;
+    struct ProfileEvent {
+        std::string name;
+        Event event;
+    };
+    static constexpr std::size_t profile_capacity_ = 2048;
+    std::vector<ProfileEvent> profile_events_;
+    std::size_t profile_dropped_ = 0;
+    bool profile_enabled_ = false;
 };
 
 Runtime& runtime() {
@@ -1247,8 +1313,10 @@ void copy(cl_mem destination, cl_mem source, std::size_t bytes,
         return;
     }
     runtime().submit("copy buffer", [&](cl_command_queue queue) {
-        return cl().clEnqueueCopyBuffer(queue, source, destination, source_offset, destination_offset, bytes,
-                                        0, nullptr, nullptr);
+        return runtime().profile_command("copy buffer", [&](cl_event* event) {
+            return cl().clEnqueueCopyBuffer(queue, source, destination, source_offset, destination_offset,
+                                            bytes, 0, nullptr, event);
+        });
     }, {destination, source});
 }
 
@@ -1260,9 +1328,10 @@ void fill_bytes(cl_mem destination, std::size_t length, std::size_t offset,
                 const void* value, std::size_t item_size) {
     if (length) {
         runtime().submit("fill buffer", [&](cl_command_queue queue) {
-            return cl().clEnqueueFillBuffer(queue, destination, value, item_size,
-                                            offset * item_size, length * item_size,
-                                            0, nullptr, nullptr);
+            return runtime().profile_command("fill buffer", [&](cl_event* event) {
+                return cl().clEnqueueFillBuffer(queue, destination, value, item_size,
+                                                offset * item_size, length * item_size, 0, nullptr, event);
+            });
         }, {destination});
     }
 }
@@ -1584,11 +1653,27 @@ void indexed_copy(cl_mem output, cl_mem input, cl_mem index, cl_mem invalid, cl_
 void embedding_gradient(cl_mem output, cl_mem grad, cl_mem index, cl_ulong length,
                         cl_ulong index_offset, cl_ulong index_stride, cl_ulong grad_offset,
                         cl_ulong grad_row, cl_ulong grad_column, cl_ulong count, cl_ulong width,
-                        cl_long padding, ValueType index_type, bool scale) {
-    const std::size_t size[] = {length};
-    runtime().run("embedding_gradient", size, output, grad, index, index_offset, index_stride,
-                  grad_offset, grad_row, grad_column, count, width, padding,
-                  static_cast<cl_uint>(index_type), static_cast<cl_uint>(scale));
+                        cl_long padding, ValueType index_type, bool scale, bool fp16, cl_mem bounds) {
+    const auto type = static_cast<cl_uint>(index_type);
+    const auto scaled = static_cast<cl_uint>(scale);
+    const auto half = static_cast<cl_uint>(fp16);
+    if (!bounds) {
+        const std::size_t size[] = {length};
+        runtime().run("embedding_gradient", size, output, grad, index, index_offset, index_stride,
+                      grad_offset, grad_row, grad_column, count, width, padding, type, scaled, half);
+        return;
+    }
+    const cl_uint zero = 0;
+    const auto weights = length / width;
+    fill_bytes(output, length, 0, &zero, fp16 ? sizeof(cl_ushort) : sizeof(cl_uint));
+    fill_bytes(bounds, weights * (scale ? 3 : 2), 0, &zero, sizeof(zero));
+    const std::size_t tokens[] = {count};
+    runtime().run("embedding_bounds", tokens, bounds, index, index_offset, index_stride,
+                  weights, static_cast<cl_uint>(count), padding, type, scaled);
+    const std::size_t size[] = {width, count};
+    runtime().run("embedding_gradient_indexed", size, output, grad, index, bounds,
+                  index_offset, index_stride, grad_offset, grad_row, grad_column, weights,
+                  static_cast<cl_uint>(count), width, padding, type, scaled, half);
 }
 
 void tensor_where(cl_mem output, cl_mem condition, cl_mem left, cl_mem right, cl_ulong length,
@@ -1953,7 +2038,8 @@ void sdpa_flash_backward(BufferSlice dq, BufferSlice dk, BufferSlice dv, BufferS
     }
 }
 
-void cast_fp32_fp16_contiguous(cl_mem output, cl_mem input, std::size_t length, bool to_fp16) {
+void cast_fp32_fp16_contiguous(cl_mem output, cl_mem input, std::size_t length,
+                              cl_ulong output_offset, cl_ulong input_offset, bool to_fp16) {
     if (!length) {
         return;
     }
@@ -1963,10 +2049,10 @@ void cast_fp32_fp16_contiguous(cl_mem output, cl_mem input, std::size_t length, 
     if (vec_count >= 256) {
         constexpr std::size_t local[] = {256};
         const std::size_t size[] = {((vec_count + 255) / 256) * 256};
-        runtime().run_local(name, size, local, output, input, count);
+        runtime().run_local(name, size, local, output, input, count, output_offset, input_offset);
     } else {
         const std::size_t size[] = {vec_count};
-        runtime().run(name, size, output, input, count);
+        runtime().run(name, size, output, input, count, output_offset, input_offset);
     }
 }
 
@@ -2946,6 +3032,13 @@ void sum(
         static_cast<cl_uint>(output_half), static_cast<cl_uint>(average));
 }
 
+void sum_singleton(cl_mem output, cl_mem input, cl_ulong length, cl_ulong offset,
+                   bool input_half, bool output_half) {
+    const std::size_t size[] = {length};
+    runtime().run("sum_singleton", size, output, input, offset,
+                  static_cast<cl_uint>(input_half), static_cast<cl_uint>(output_half));
+}
+
 void softmax(
     cl_mem output, cl_mem input, cl_ulong length, cl_ulong width, cl_ulong inner,
     cl_ulong offset, cl_ulong dim_stride, std::span<const cl_ulong> geometry, bool logarithmic, bool fp16) {
@@ -2969,6 +3062,14 @@ void random_fill(cl_mem output, cl_ulong length, cl_ulong offset, std::span<cons
 
 void synchronize() {
     runtime().synchronize_all();
+}
+
+void begin_kernel_profile() {
+    runtime().begin_kernel_profile();
+}
+
+KernelProfile end_kernel_profile() {
+    return runtime().end_kernel_profile();
 }
 
 std::int64_t new_stream() {

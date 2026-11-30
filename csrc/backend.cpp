@@ -569,11 +569,11 @@ void copy_tensor(const at::Tensor& destination, const at::Tensor& source, bool n
     }
     const auto expanded = at::expand_inplace(destination, source, "copy_");
     if (destination_iris && source_iris) {
-        if (same_shape && destination.is_contiguous() && source.is_contiguous() &&
-            destination.storage_offset() == 0 && source.storage_offset() == 0 &&
+        if (!transform && (same_layout || (same_shape && destination.is_contiguous() && source.is_contiguous())) &&
             ((source.scalar_type() == at::kFloat && destination.scalar_type() == at::kHalf) ||
              (source.scalar_type() == at::kHalf && destination.scalar_type() == at::kFloat))) {
             cast_fp32_fp16_contiguous(buffer(destination), buffer(source), destination.numel(),
+                                       destination.storage_offset(), source.storage_offset(),
                                        destination.scalar_type() == at::kHalf);
         } else if (!transform && same_type && source.scalar_type() == at::kFloat) {
             run_strided(Elementwise::Copy, destination, *expanded, *expanded);
@@ -2132,11 +2132,12 @@ at::Tensor& scatter_value_out(const at::Tensor& input, int64_t axis, const at::T
 at::Tensor embedding_backward(const at::Tensor& grad, const at::Tensor& indices, int64_t weights,
                               int64_t padding, bool scale) {
     check_operand(grad);
-    TORCH_CHECK(grad.scalar_type() == at::kFloat, "Iris embedding backward requires float32");
+    const bool fp16 = grad.scalar_type() == at::kHalf;
+    TORCH_CHECK(fp16 || grad.scalar_type() == at::kFloat, "Iris embedding backward requires float32 or float16");
     check_indices(indices, true);
     TORCH_CHECK(weights >= 0 && grad.dim() > 0, "Iris embedding gradient requires a weight matrix");
     const auto width = grad.size(-1);
-    auto output = make_output({weights, width});
+    auto output = make_output({weights, width}, grad.scalar_type());
     if (!output.numel()) {
         return output;
     }
@@ -2145,10 +2146,16 @@ at::Tensor embedding_backward(const at::Tensor& grad, const at::Tensor& indices,
     }
     const auto index = indices.reshape({-1});
     const auto source = grad.reshape({index.numel(), width});
+    // The bounds pass is most useful when only a small fraction of rows are touched.
+    // Cap the index count to limit repeated scans of long, interleaved duplicate runs.
+    at::Tensor bounds;
+    if (index.numel() <= 4096 && weights >= 8 && output.numel() > 32768 / index.numel()) {
+        bounds = make_output({weights, scale ? 3 : 2}, at::kInt);
+    }
     embedding_gradient(buffer(output), buffer(source), buffer(index), output.numel(),
                        index.storage_offset(), index.stride(0), source.storage_offset(),
                        source.stride(0), source.stride(1), index.numel(), width, padding,
-                       value_type(index.scalar_type()), scale);
+                       value_type(index.scalar_type()), scale, fp16, bounds.defined() ? buffer(bounds) : nullptr);
     return output;
 }
 
@@ -2872,6 +2879,22 @@ at::Tensor matmul(const at::Tensor& left, const at::Tensor& right) {
 std::tuple<at::Tensor, at::Tensor> matmul_backward(
     const at::Tensor& grad, const at::Tensor& left, const at::Tensor& right,
     std::array<bool, 2> mask) {
+    if (left.dim() > 2 && right.dim() == 2 && left.size(-1) > 0 &&
+        left.is_contiguous() && grad.is_contiguous()) {
+        // All left batches share a weight matrix. Fold their rows into one GEMM
+        // instead of producing a weight gradient per batch and summing the stack.
+        const auto rows = left.numel() / left.size(-1);
+        const auto grad_2d = grad.view({rows, right.size(1)});
+        at::Tensor grad_left, grad_right;
+        if (mask[0]) {
+            grad_left = at::mm(grad_2d, right.transpose(0, 1).conj()).view(left.sizes());
+        }
+        if (mask[1]) {
+            const auto left_2d = left.view({rows, left.size(-1)});
+            grad_right = at::mm(left_2d.transpose(0, 1).conj(), grad_2d);
+        }
+        return {grad_left, grad_right};
+    }
     const bool left_vector = left.dim() == 1;
     const bool right_vector = right.dim() == 1;
     const auto left_matrix = left_vector ? left.unsqueeze(0) : left;
@@ -3019,6 +3042,9 @@ at::Tensor reduce_dims(
     }
     if (!reduce_length) {
         fill_scalar(output, average ? std::numeric_limits<float>::quiet_NaN() : 0.0f);
+    } else if (output_float && reduce_length == 1 && input.is_contiguous()) {
+        iris::sum_singleton(buffer(output), buffer(input), output.numel(), input.storage_offset(),
+                            input_type == at::kHalf, output_type == at::kHalf);
     } else if (!output_float) {
         const auto input_storage_type = value_type(input_type);
         if (outer_rank == 0 && reduce_length >= 4096) {
@@ -3911,6 +3937,18 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, module) {
     module.def("to_dlpack", &iris::export_dlpack);
     module.def("from_dlpack", &iris::import_dlpack);
     module.def("_kernel_submissions", &iris::kernel_submissions);
+    module.def("_begin_kernel_profile", &iris::begin_kernel_profile);
+    module.def("_end_kernel_profile", [] {
+        const auto profile = iris::end_kernel_profile();
+        pybind11::list samples;
+        for (const auto& sample : profile.samples) {
+            samples.append(pybind11::make_tuple(sample.name, sample.duration_ns));
+        }
+        pybind11::dict output;
+        output["samples"] = std::move(samples);
+        output["dropped"] = profile.dropped;
+        return output;
+    });
     module.def("_matmul_tile_submissions", [] {
         return pybind11::make_tuple(iris::tiled_matmul_submissions(), iris::blocked_matmul_submissions());
     });

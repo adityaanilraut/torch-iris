@@ -1084,6 +1084,13 @@ __kernel void random_fill(__global const ulong* geometry, __global float* output
         write_float(output, offset + reduction_offset(index, geometry, 0, rank), samples[lane], fp16);
     }
 }
+__kernel void sum_singleton(__global float* output, __global const float* input,
+                            ulong offset, uint input_half, uint output_half) {
+    const size_t i = get_global_id(0);
+    const float value = 0.0f + read_float(input, offset + i, input_half);
+    write_float(output, i, value, output_half);
+}
+
 __kernel void strided_sum(
     __global const ulong* geometry, __global float* output, __global const float* input,
     ulong reduce_length, ulong offset, ulong outer_rank, ulong rank,
@@ -1282,10 +1289,12 @@ __kernel void indexed_copy(__global const ulong* geometry, __global uchar* outpu
     }
 }
 
+)CLC",
+R"CLC(
 __kernel void embedding_gradient(__global float* output, __global const float* grad,
                                   __global const uchar* indices, ulong index_offset, ulong index_stride,
                                   ulong grad_offset, ulong grad_row, ulong grad_column, ulong count,
-                                  ulong width, long padding, uint index_type, uint scale) {
+                                  ulong width, long padding, uint index_type, uint scale, uint fp16) {
     const size_t row = get_global_id(0) / width;
     const size_t column = get_global_id(0) % width;
     float value = 0.0f;
@@ -1294,12 +1303,47 @@ __kernel void embedding_gradient(__global float* output, __global const float* g
         for (ulong i = 0; i < count; ++i) {
             const long index = read_integer(indices, index_offset + i * index_stride, index_type);
             if (index == (long)row) {
-                value += grad[grad_offset + i * grad_row + column * grad_column];
+                value += read_float(grad, grad_offset + i * grad_row + column * grad_column, fp16);
                 ++frequency;
             }
         }
     }
-    output[row * width + column] = scale && frequency ? value / convert_float(frequency) : value;
+    write_float(output, row * width + column, scale && frequency ? value / convert_float(frequency) : value, fp16);
+}
+
+__kernel void embedding_bounds(volatile __global uint* bounds, __global const uchar* indices,
+                                ulong offset, ulong stride, ulong weights, uint count,
+                                long padding, uint index_type, uint scale) {
+    const uint token = get_global_id(0);
+    const long row = read_integer(indices, offset + token * stride, index_type);
+    if (row < 0 || (ulong)row >= weights || row == padding) return;
+    // Reversed first position and one-based last position both start at zero.
+    atomic_max(bounds + 2 * row, count - token);
+    atomic_max(bounds + 2 * row + 1, token + 1);
+    if (scale) atomic_inc(bounds + 2 * weights + row);
+}
+
+__kernel void embedding_gradient_indexed(__global float* output, __global const float* grad,
+                                          __global const uchar* indices, __global const uint* bounds,
+                                          ulong index_offset, ulong index_stride, ulong grad_offset,
+                                          ulong grad_row, ulong grad_column, ulong weights, uint count,
+                                          ulong width, long padding, uint index_type, uint scale, uint fp16) {
+    const ulong column = get_global_id(0);
+    const uint token = get_global_id(1);
+    const long row = read_integer(indices, index_offset + token * index_stride, index_type);
+    if (row < 0 || (ulong)row >= weights || row == padding || bounds[2 * row] != count - token) return;
+
+    const ulong source = grad_offset + column * grad_column;
+    const uint last = bounds[2 * row + 1];
+    // Exactly one token writes each row. Sum duplicates in original index order.
+    float value = 0.0f + read_float(grad, source + token * grad_row, fp16);
+    for (uint i = token + 1; i < last; ++i) {
+        if (read_integer(indices, index_offset + i * index_stride, index_type) == row) {
+            value += read_float(grad, source + i * grad_row, fp16);
+        }
+    }
+    if (scale) value /= convert_float(bounds[2 * weights + row]);
+    write_float(output, row * width + column, value, fp16);
 }
 
 __kernel void nll_loss(__global float* output, __global float* weights, volatile __global int* invalid,
@@ -1689,7 +1733,10 @@ __kernel void sum_4d_nchw_c(__global float* output, __global const float* input,
 }
 )CLC",
 R"CLC(
-__kernel void cast_f32_to_f16(__global half* output, __global const float* input, ulong length) {
+__kernel void cast_f32_to_f16(__global half* output, __global const float* input, ulong length,
+                              ulong output_offset, ulong input_offset) {
+    output += output_offset;
+    input += input_offset;
     const ulong v = get_global_id(0);
     const ulong base = v * 4;
     if (base + 3 < length) {
@@ -1701,7 +1748,10 @@ __kernel void cast_f32_to_f16(__global half* output, __global const float* input
     }
 }
 
-__kernel void cast_f16_to_f32(__global float* output, __global const half* input, ulong length) {
+__kernel void cast_f16_to_f32(__global float* output, __global const half* input, ulong length,
+                              ulong output_offset, ulong input_offset) {
+    output += output_offset;
+    input += input_offset;
     const ulong v = get_global_id(0);
     const ulong base = v * 4;
     if (base + 3 < length) {

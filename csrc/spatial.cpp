@@ -711,12 +711,15 @@ at::Tensor attention(const at::Tensor& query, const at::Tensor& key, const at::T
         query.size(-1) == key.size(-1) && query.size(-1) > 0 && query.size(-1) <= max_head_dim &&
         value.size(-1) > 0 && value.size(-1) <= max_head_dim &&
         key.size(-2) == value.size(-2) && seq_ok;
-    // Iris Xe GEMM outpaces the current D128 fused backward for these causal training shapes.
-    // Bound the materialized attention matrix to four million FP32 elements.
-    constexpr int64_t max_scores = 4LL * 1024 * 1024;
-    const bool use_math = compatible && needs_grad && causal && !gqa && query.scalar_type() == at::kFloat &&
-        query.size(-1) == 128 && value.size(-1) == 128 && query.size(-2) == key.size(-2) &&
-        query.size(-2) >= 256 && query.size(-2) <= 1024 &&
+    // The GEMM path is faster for causal training with wide heads and compact scores.
+    // Preserve the earlier D128 budget and bound the additional dispatch to 4 MiB per score buffer.
+    const auto head_dim = query.size(-1);
+    const bool wider_fp32 = head_dim == 128 && query.scalar_type() == at::kFloat;
+    const int64_t max_scores = wider_fp32 ? 4LL * 1024 * 1024 : 1024 * 1024;
+    const int64_t min_length = wider_fp32 ? 256 : 128;
+    const bool use_math = compatible && needs_grad && causal && !gqa &&
+        head_dim >= 64 && value.size(-1) == head_dim && query.size(-2) == key.size(-2) &&
+        query.size(-2) >= min_length && query.size(-2) <= 1024 &&
         query.size(0) * query.size(1) <= max_scores / (query.size(-2) * query.size(-2)) &&
         query.stride(-1) == 1 && key.stride(-1) == 1 && value.stride(-1) == 1;
     if (!compatible || use_math) {

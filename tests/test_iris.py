@@ -38,6 +38,92 @@ class IrisTests(unittest.TestCase):
         torch_iris.synchronize()
         torch.testing.assert_close(non_blocking_copy, host, rtol=0, atol=0)
 
+    def test_fp16_cast_transposed_dense_storage_offsets(self):
+        if not HAS_FP16:
+            self.skipTest("OpenCL FP16 is unavailable")
+        host = torch.linspace(-4, 4, 126).reshape(18, 7)
+        cpu_view = host[3:16].t()
+        iris_view = host.to("iris")[3:16].t()
+        rounded = iris_view.half()
+        self.assertEqual(rounded.stride(), cpu_view.stride())
+        torch.testing.assert_close(rounded.cpu(), cpu_view.half(), rtol=0, atol=0)
+        dest = torch.zeros((19, 7), device="iris")
+        dest[4:17].t().copy_(rounded)
+        expected = torch.zeros(19, 7)
+        expected[4:17].t().copy_(cpu_view.half())
+        torch.testing.assert_close(dest.cpu(), expected, rtol=0, atol=0)
+
+    def test_broadcast_weight_matmul_backward(self):
+        rng = torch.Generator().manual_seed(109)
+        for dtype in (torch.float32, torch.float16) if HAS_FP16 else (torch.float32,):
+            for batch in (1, 4):
+                a = torch.rand((batch, 3, 19, 13), generator=rng).to(dtype) - 0.5
+                b = torch.rand((17, 13), generator=rng).to(dtype) - 0.5
+                g = torch.rand((batch, 3, 19, 17), generator=rng).to(dtype) - 0.5
+                for mask in ((True, True), (True, False), (False, True)):
+                    inputs = (a.float().requires_grad_(mask[0]), b.float().requires_grad_(mask[1]))
+                    device = tuple(t.to("iris").detach().to(dtype).requires_grad_(m)
+                                   for t, m in zip(inputs, mask))
+                    expected = torch.autograd.grad(inputs[0] @ inputs[1].t(),
+                                                   [t for t in inputs if t.requires_grad], g.float())
+                    actual = torch.autograd.grad(device[0] @ device[1].t(),
+                                                 [t for t in device if t.requires_grad], g.to("iris"))
+                    for result, ref in zip(actual, expected):
+                        torch.testing.assert_close(result.cpu(), ref.to(dtype), rtol=2e-3, atol=3e-4)
+
+    def test_singleton_reduction_uses_fresh_storage(self):
+        cpu = torch.linspace(-2, 2, 2 * 3 * 7).view(2, 3, 7)[1:]
+        iris = torch.cat((cpu, cpu)).to("iris")[1:]
+        for dtype in (torch.float32, torch.float16) if HAS_FP16 else (torch.float32,):
+            observed = iris.sum(0, dtype=dtype)
+            torch.testing.assert_close(observed.cpu(), cpu.sum(0, dtype=dtype), rtol=0, atol=0)
+            observed.zero_()
+            torch.testing.assert_close(iris.cpu(), cpu, rtol=0, atol=0)
+            torch.testing.assert_close(iris.mean(0, keepdim=True).cpu(), cpu, rtol=0, atol=0)
+
+    def test_causal_attention_training_at_bounded_score_sizes(self):
+        rng = torch.Generator().manual_seed(220)
+        attention = torch.nn.functional.scaled_dot_product_attention
+        for dtype in (torch.float32, torch.float16) if HAS_FP16 else (torch.float32,):
+            packed = torch.randn(2, 128, 3, 4, 64, generator=rng).to(dtype)
+            grad = torch.randn(2, 4, 128, 64, generator=rng).to(dtype)
+
+            def inputs(t):
+                return tuple(part.squeeze(2).transpose(1, 2).detach().requires_grad_()
+                             for part in t.split(1, dim=2))
+
+            host = inputs(packed.float())
+            device = inputs(packed.to("iris"))
+            expected = attention(*host, is_causal=True)
+            actual = attention(*device, is_causal=True)
+            ref_grads = torch.autograd.grad(expected, host, grad.float())
+            iris_grads = torch.autograd.grad(actual, device, grad.to("iris"))
+            tolerance = dict(rtol=2e-3, atol=2e-3) if dtype == torch.float16 else dict(rtol=4e-4, atol=1e-5)
+            torch.testing.assert_close(actual.cpu(), expected.to(dtype), **tolerance)
+            for result, ref in zip(iris_grads, ref_grads):
+                torch.testing.assert_close(result.cpu(), ref.to(dtype), **tolerance)
+
+    def test_embedding_backward_repeated_strided_indices_and_padding(self):
+        torch.manual_seed(17)
+        embed_backward = torch.ops.aten.embedding_dense_backward
+        for dtype in (torch.float32, torch.float16) if HAS_FP16 else (torch.float32,):
+            for index_dtype, scaled in product((torch.int32, torch.int64), (False, True)):
+                host_indices = torch.tensor([6, 9, 6, 17, 0, 9, 5, 0, 6], dtype=index_dtype)
+                index_storage = torch.zeros(2 * host_indices.numel() + 1, dtype=index_dtype)
+                index_storage[1::2] = host_indices
+                grad_storage = torch.randn(40, 20).to(dtype)
+                host_grad = grad_storage[1:37:2, 1:19:2].t()
+                iris_indices = index_storage.to("iris")[1::2]
+                iris_grad = grad_storage.to("iris")[1:37:2, 1:19:2].t()
+                weights, padding = 389, 0
+                expected = embed_backward(host_grad.float(), host_indices, weights, padding, scaled).to(dtype)
+                actual = embed_backward(iris_grad, iris_indices, weights, padding, scaled).cpu()
+                repeat = embed_backward(iris_grad, iris_indices, weights, padding, scaled).cpu()
+                torch.testing.assert_close(actual, expected, rtol=1e-3, atol=2e-4)
+                torch.testing.assert_close(repeat, actual, rtol=0, atol=0)
+                self.assertEqual(actual[padding].count_nonzero().item(), 0)
+                self.assertEqual(actual[1].count_nonzero().item(), 0)
+
     def test_statistics_legacy_overloads_preserve_gradients(self):
         torch.manual_seed(12)
         for op in (torch.var, torch.std, torch.var_mean, torch.std_mean):

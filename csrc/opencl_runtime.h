@@ -115,7 +115,7 @@ void indexed_copy(cl_mem output, cl_mem input, cl_mem index, cl_mem invalid, cl_
 void embedding_gradient(cl_mem output, cl_mem grad, cl_mem index, cl_ulong length,
                         cl_ulong index_offset, cl_ulong index_stride, cl_ulong grad_offset,
                         cl_ulong grad_row, cl_ulong grad_column, cl_ulong count, cl_ulong width,
-                        cl_long padding, ValueType index_type, bool scale);
+                        cl_long padding, ValueType index_type, bool scale, bool fp16, cl_mem bounds);
 void tensor_where(cl_mem output, cl_mem condition, cl_mem left, cl_mem right, cl_ulong length,
                   cl_ulong output_offset, cl_ulong condition_offset, cl_ulong left_offset,
                   cl_ulong right_offset, std::span<const cl_ulong> geometry, ValueType type);
@@ -218,7 +218,8 @@ void sdpa_flash_decode(BufferSlice output, BufferSlice partial_o, BufferSlice pa
 void sdpa_flash_backward(BufferSlice dq, BufferSlice dk, BufferSlice dv, BufferSlice d_buf,
                          BufferSlice dout, BufferSlice out, BufferSlice query, BufferSlice key, BufferSlice value,
                          BufferSlice lse, const SdpaBwdParams& p, bool need_dq, bool need_dk, bool need_dv);
-void cast_fp32_fp16_contiguous(cl_mem output, cl_mem input, std::size_t length, bool to_fp16);
+void cast_fp32_fp16_contiguous(cl_mem output, cl_mem input, std::size_t length,
+                              cl_ulong output_offset, cl_ulong input_offset, bool to_fp16);
 void softmax_lastdim_contiguous(cl_mem output, cl_mem input, cl_ulong input_offset,
                                 cl_ulong rows, cl_ulong width, bool logarithmic, bool fp16 = false);
 void softmax_backward_lastdim(cl_mem grad_in, cl_mem grad_out, cl_mem output,
@@ -417,6 +418,8 @@ void sum(
     cl_mem output, cl_mem input, cl_ulong length, cl_ulong reduce_length, cl_ulong offset,
     cl_ulong outer_rank, std::span<const cl_ulong> geometry, bool input_half, bool output_half,
     bool average);
+void sum_singleton(cl_mem output, cl_mem input, cl_ulong length, cl_ulong offset,
+                   bool input_half, bool output_half);
 void softmax(
     cl_mem output, cl_mem input, cl_ulong length, cl_ulong width, cl_ulong inner,
     cl_ulong offset, cl_ulong dim_stride, std::span<const cl_ulong> geometry, bool logarithmic, bool fp16);
@@ -436,6 +439,19 @@ void synchronize_event(cl_event event);
 void release_event(cl_event event) noexcept;
 double elapsed_time(cl_event first, cl_event last);
 void record_buffer(cl_mem buffer, std::int64_t stream);
+
+struct KernelProfileSample {
+    std::string name;
+    cl_ulong duration_ns;
+};
+
+struct KernelProfile {
+    std::vector<KernelProfileSample> samples;
+    std::size_t dropped = 0;
+};
+
+void begin_kernel_profile();
+KernelProfile end_kernel_profile();
 
 struct MemoryStats {
     std::size_t allocated_bytes = 0;
