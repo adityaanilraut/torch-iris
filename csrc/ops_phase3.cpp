@@ -1158,6 +1158,18 @@ at::Tensor linalg_vector_norm_impl(
     else if (std::isinf(ord_d) && ord_d > 0.0) ord_mode = 3;
     else if (std::isinf(ord_d) && ord_d < 0.0) ord_mode = 4;
 
+    // A full L2 norm is independent of the order of the dense storage elements.
+    if (ord_mode == 0 && (!dim || dim->empty()) && self.is_non_overlapping_and_dense() &&
+        self.scalar_type() == at::kFloat && out_dt == at::kFloat && self.numel() >= 8192) {
+        const auto length = static_cast<cl_ulong>(self.numel());
+        const auto groups = std::min<cl_ulong>(256, (length + 511) / 512);
+        const auto shape = keepdim ? at::DimVector(self.dim(), 1) : at::DimVector{};
+        auto output = at::empty(shape, self.options());
+        auto partial = at::empty({static_cast<int64_t>(groups)}, self.options());
+        vector_norm_l2_contiguous(buf(output), buf(partial), buf(self), length, self.storage_offset(), groups);
+        return output;
+    }
+
     auto rp = prepare_reduction(self, dim, keepdim);
     auto out = at::empty(rp.out_shape, self.options().dtype(out_dt));
     if (out.numel()) {

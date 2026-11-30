@@ -83,6 +83,32 @@ def test_extrema_and_nansum():
     check(torch.empty(0, 2).amax(1), torch.empty(0, 2, device="iris").amax(1))
 
 
+def test_dense_l2_norm_and_gradient_clipping():
+    base = torch.linspace(-1, 1, 5 + 129 * 65)
+
+    def norm(source):
+        view = source[5:].view(129, 65).t()
+        return torch.linalg.vector_norm(view, keepdim=True)
+
+    compare_backward(norm, base, rtol=2e-5)
+    for nonfinite in (float("inf"), float("nan")):
+        source = base.clone()
+        source[-1] = nonfinite
+        check(norm(source), norm(source.to("iris")))
+
+    gradients = (base[5:].reshape(129, 65).t(), base[5:])
+    cpu_params = [torch.nn.Parameter(torch.empty_like(g)) for g in gradients]
+    iris_params = [torch.nn.Parameter(torch.empty_like(g, device="iris")) for g in gradients]
+    for cpu, iris, gradient in zip(cpu_params, iris_params, gradients):
+        cpu.grad = gradient.clone()
+        iris.grad = gradient.to("iris")
+    cpu_norm = torch.nn.utils.clip_grad_norm_(cpu_params, 1.0, foreach=False)
+    iris_norm = torch.nn.utils.clip_grad_norm_(iris_params, 1.0, foreach=False)
+    check(cpu_norm, iris_norm, rtol=2e-5, atol=1e-6)
+    for cpu, iris in zip(cpu_params, iris_params):
+        check(cpu.grad, iris.grad, rtol=2e-5, atol=1e-6, check_stride=True)
+
+
 def test_index_copy_fill_take_and_put():
     base = torch.arange(12.0).reshape(3, 4).T
     index = torch.tensor([2, 0])

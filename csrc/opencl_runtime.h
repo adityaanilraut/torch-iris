@@ -386,6 +386,8 @@ void prod_reduce_launch(cl_mem out, cl_mem inp, cl_ulong outer_size, cl_ulong re
                         ValueType in_type, ValueType out_type);
 void vector_norm_reduce_launch(cl_mem out, cl_mem inp, cl_ulong outer_size, cl_ulong reduce_len,
                                float ord, cl_int ord_mode, bool in_fp16, bool out_fp16);
+void vector_norm_l2_contiguous(cl_mem output, cl_mem partial, cl_mem input, cl_ulong length,
+                               cl_ulong input_offset, cl_ulong groups);
 void ternary_contiguous_launch(cl_mem out, cl_mem a, cl_mem b, cl_mem c,
                                cl_ulong length, cl_int op, float alpha, bool fp16);
 void cumsum_launch(cl_mem output, cl_mem input, cl_ulong outer_size, cl_ulong dim_size, cl_ulong inner_size,

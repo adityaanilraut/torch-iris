@@ -2868,6 +2868,14 @@ void vector_norm_reduce_launch(cl_mem out, cl_mem inp, cl_ulong outer_size, cl_u
                         static_cast<cl_int>(in_fp16 ? 1 : 0), static_cast<cl_int>(out_fp16 ? 1 : 0));
 }
 
+void vector_norm_l2_contiguous(cl_mem output, cl_mem partial, cl_mem input, cl_ulong length,
+                               cl_ulong input_offset, cl_ulong groups) {
+    constexpr std::size_t local[] = {128};
+    const std::size_t grid[] = {static_cast<std::size_t>(groups) * local[0]};
+    runtime().run_local("vector_norm_l2_stage1", grid, local, partial, input, length, input_offset);
+    runtime().run_local("sum_all_stage2", local, local, output, partial, groups, length, cl_uint{2});
+}
+
 void ternary_contiguous_launch(cl_mem out, cl_mem a, cl_mem b, cl_mem c,
                                cl_ulong length, cl_int op, float alpha, bool fp16) {
     if (!length) return;

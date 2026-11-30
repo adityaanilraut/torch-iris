@@ -1676,7 +1676,7 @@ __kernel void sum_all_stage1(__global float* partial, __global const float* inpu
 }
 
 __kernel void sum_all_stage2(__global float* output, __global const float* partial,
-                             ulong num_groups, ulong total_length, uint average) {
+                             ulong num_groups, ulong total_length, uint result_mode) {
     __local float scratch[128];
     const uint lane = get_local_id(0);
     const uint group = get_local_size(0);
@@ -1691,7 +1691,8 @@ __kernel void sum_all_stage2(__global float* output, __global const float* parti
         barrier(CLK_LOCAL_MEM_FENCE);
     }
     if (lane == 0) {
-        output[0] = average ? scratch[0] / convert_float(total_length) : scratch[0];
+        const float sum = scratch[0];
+        output[0] = result_mode == 2 ? sqrt(sum) : (result_mode == 1 ? sum / convert_float(total_length) : sum);
     }
 }
 

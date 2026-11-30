@@ -1283,6 +1283,31 @@ __kernel void prod_reduce_kernel(
     }
 }
 
+__kernel void vector_norm_l2_stage1(__global float* partial, __global const float* input,
+                                    ulong length, ulong offset) {
+    __local float scratch[128];
+    const uint lane = get_local_id(0);
+    const ulong stride = get_global_size(0) * 4;
+    float4 sum = (float4)(0.0f);
+    ulong i = get_global_id(0) * 4;
+    for (; i + 3 < length; i += stride) {
+        const float4 value = vload4(0, input + offset + i);
+        sum = fma(value, value, sum);
+    }
+    float tail = 0.0f;
+    for (ulong j = i; j < length; ++j) {
+        const float value = input[offset + j];
+        tail = fma(value, value, tail);
+    }
+    scratch[lane] = (sum.s0 + sum.s1) + (sum.s2 + sum.s3) + tail;
+    barrier(CLK_LOCAL_MEM_FENCE);
+    for (uint width = 64; width > 0; width >>= 1) {
+        if (lane < width) scratch[lane] += scratch[lane + width];
+        barrier(CLK_LOCAL_MEM_FENCE);
+    }
+    if (lane == 0) partial[get_group_id(0)] = scratch[0];
+}
+
 __kernel void vector_norm_reduce_kernel(
     __global float* out, __global const float* inp,
     ulong outer_size, ulong reduce_len, float ord, int ord_mode, int in_fp16, int out_fp16
