@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from io import BytesIO, StringIO
 from itertools import product
@@ -102,6 +103,36 @@ class IrisTests(unittest.TestCase):
             torch.testing.assert_close(actual.cpu(), expected.to(dtype), **tolerance)
             for result, ref in zip(iris_grads, ref_grads):
                 torch.testing.assert_close(result.cpu(), ref.to(dtype), **tolerance)
+
+    def test_fused_optimizer_unscales_gradients_and_preserves_strided_state(self):
+        for name, extra in (("Adam", {"amsgrad": True}), ("AdamW", {}), ("SGD", {"momentum": 0.9})):
+            with self.subTest(optimizer=name):
+                optimizer = getattr(torch.optim, name)
+                value = torch.linspace(-1, 1, 55).view(5, 11).t()
+                grad = torch.linspace(0.2, 0.4, 55).view(5, 11).t()
+                ref = torch.nn.Parameter(value.clone())
+                actual = torch.nn.Parameter(value.to("iris"))
+                cpu_opt = optimizer([ref], lr=0.01, fused=False, **extra)
+                iris_opt = optimizer([actual], lr=0.01, fused=True, **extra)
+                scaler = torch_iris.GradScaler(init_scale=16)
+                for _ in range(2):
+                    cpu_opt.zero_grad(set_to_none=True)
+                    iris_opt.zero_grad(set_to_none=True)
+                    (ref * grad).sum().backward()
+                    scaler.scale((actual * grad.to("iris")).sum()).backward()
+                    scaler.step(iris_opt)
+                    scaler.update()
+                    cpu_opt.step()
+                    torch.testing.assert_close(actual.grad.cpu(), ref.grad, rtol=0, atol=0)
+                    torch.testing.assert_close(actual.cpu(), ref, rtol=2e-5, atol=1e-6)
+                    for key, tensor in cpu_opt.state[ref].items():
+                        torch.testing.assert_close(iris_opt.state[actual][key].cpu(), tensor, rtol=3e-5, atol=1e-6)
+                iris_opt.zero_grad(set_to_none=True)
+                previous = actual.detach().cpu()
+                scaler.scale((actual * float("inf")).sum()).backward()
+                scaler.step(iris_opt)
+                scaler.update()
+                torch.testing.assert_close(actual.cpu(), previous, rtol=0, atol=0)
 
     def test_embedding_backward_repeated_strided_indices_and_padding(self):
         torch.manual_seed(17)
@@ -563,6 +594,29 @@ class IrisTests(unittest.TestCase):
         consumer.synchronize()
         self.assertTrue(consumer.query())
         torch.testing.assert_close(output, expected + 0.5, rtol=0, atol=0)
+
+    def test_independent_thread_streams_and_allocator_cleanup(self):
+        torch_iris.synchronize()
+        torch_iris.empty_cache()
+        starting_bytes = torch_iris.memory_allocated()
+        streams = [torch.Stream(device="iris") for _ in range(2)]
+
+        def compute(index):
+            expected = torch.full((2, 256), float(index + 1))
+            with streams[index]:
+                for _ in range(12):
+                    data = torch.empty_like(expected, device="iris").fill_(index + 1)
+                    out = data + 1
+                torch_iris.synchronize()
+                return out.cpu(), expected + 1
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            for actual, expected in executor.map(compute, range(2)):
+                torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+        torch_iris.synchronize()
+        torch_iris.empty_cache()
+        self.assertEqual(torch_iris.memory_allocated(), starting_bytes)
+        self.assertEqual(torch_iris.memory_stats()["cached_bytes"], 0)
 
     def test_fused_inference_attention_uses_one_kernel(self):
         random = torch.Generator().manual_seed(527)

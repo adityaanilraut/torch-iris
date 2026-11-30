@@ -1130,7 +1130,7 @@ __kernel void flip_kernel(
 }
 
 __kernel void fused_sgd_fp32(
-    __global float* param, __global const float* grad, __global float* mom_buf,
+    __global float* param, __global float* grad, __global float* mom_buf,
     __global const float* lr_ptr, __global const float* grad_scale, __global const float* found_inf,
     ulong p_off, ulong g_off, ulong m_off, ulong length,
     float weight_decay, float momentum, float lr_scalar, float dampening,
@@ -1141,7 +1141,10 @@ __kernel void fused_sgd_fp32(
     if (i >= length) return;
     const float lr = has_lr_ptr ? lr_ptr[0] : lr_scalar;
     float g = grad[g_off + i];
-    if (grad_scale) g *= grad_scale[0];
+    if (grad_scale) {
+        g /= grad_scale[0];
+        grad[g_off + i] = g;
+    }
     if (maximize) g = -g;
     float p = param[p_off + i];
     if (weight_decay != 0.0f) g = fma(weight_decay, p, g);
@@ -1159,7 +1162,7 @@ __kernel void fused_sgd_fp32(
 }
 
 __kernel void fused_adam_fp32(
-    __global float* param, __global const float* grad,
+    __global float* param, __global float* grad,
     __global float* exp_avg, __global float* exp_avg_sq, __global float* max_exp_avg_sq,
     __global const float* state_step, __global const float* lr_ptr,
     __global const float* grad_scale, __global const float* found_inf,
@@ -1180,7 +1183,10 @@ __kernel void fused_adam_fp32(
 
     float p = param[p_off + i];
     float g = grad[g_off + i];
-    if (grad_scale) g *= grad_scale[0];
+    if (grad_scale) {
+        g /= grad_scale[0];
+        grad[g_off + i] = g;
+    }
     if (maximize) g = -g;
 
     if (weight_decay != 0.0f) {

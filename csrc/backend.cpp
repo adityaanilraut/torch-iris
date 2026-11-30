@@ -2879,7 +2879,8 @@ at::Tensor matmul(const at::Tensor& left, const at::Tensor& right) {
 std::tuple<at::Tensor, at::Tensor> matmul_backward(
     const at::Tensor& grad, const at::Tensor& left, const at::Tensor& right,
     std::array<bool, 2> mask) {
-    if (left.dim() > 2 && right.dim() == 2 && left.size(-1) > 0 &&
+    if (left.dim() > 2 && right.dim() == 2 && grad.dim() == left.dim() && left.size(-1) > 0 &&
+        (left.is_floating_point() || left.is_complex()) &&
         left.is_contiguous() && grad.is_contiguous()) {
         // All left batches share a weight matrix. Fold their rows into one GEMM
         // instead of producing a weight gradient per batch and summing the stack.

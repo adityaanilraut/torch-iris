@@ -482,6 +482,12 @@ public:
             stats_.cached_bytes -= bytes;
             ++stats_.reuses;
         } else {
+            constexpr std::size_t large_request = 16 * 1024 * 1024;
+            if (bytes >= large_request ||
+                ((stats_.cached_bytes >= large_request || cache_budget_ < cache_limit) &&
+                 stats_.allocations % 64 == 0)) {
+                adjust_cache_budget_locked();
+            }
             cl_int status = CL_SUCCESS;
             buffer.reset(cl().clCreateBuffer(context_.get(), CL_MEM_READ_WRITE, bytes, nullptr, &status));
             if (status != CL_SUCCESS && (is_oom_status(status) || status == CL_INVALID_BUFFER_SIZE)) {
@@ -526,7 +532,7 @@ public:
         stats_.allocated_bytes -= entry.key.bytes;
         // Reuse on the allocating queue is ordered after all earlier commands there.
         // Cross-queue buffers are released to OpenCL, which retains command references.
-        if (!entry.cross_queue && entry.key.bytes <= cache_limit - stats_.cached_bytes) {
+        if (!entry.cross_queue && entry.key.bytes <= cache_budget_ - stats_.cached_bytes) {
             try {
                 cached_.emplace(entry.key, std::move(buffer));
                 stats_.cached_bytes += entry.key.bytes;
@@ -956,6 +962,20 @@ private:
         stats_.cached_bytes = 0;
     }
 
+    void adjust_cache_budget_locked() {
+        MEMORYSTATUSEX memory{};
+        memory.dwLength = sizeof(memory);
+        if (!GlobalMemoryStatusEx(&memory)) return;
+        constexpr cl_ulong physical_headroom = 1536ULL * 1024 * 1024;
+        cache_budget_ = memory.ullAvailPhys <= physical_headroom ? 0 :
+            static_cast<std::size_t>(std::min<cl_ulong>(cache_limit, memory.ullAvailPhys - physical_headroom));
+        if (stats_.cached_bytes > cache_budget_) {
+            // OpenCL commands retain their references. Dropping cached owners needs no queue wait.
+            clear_cache_locked();
+            ++stats_.cache_reclaims;
+        }
+    }
+
     void note_buffer_locked(cl_mem buffer, std::int64_t queue) {
         if (queues_.size() == 1 || !buffer) {
             return;
@@ -1196,6 +1216,7 @@ private:
     std::map<std::uintptr_t, std::shared_ptr<PinnedBuffer>> pinned_;
     std::vector<PendingTransfer> pending_;
     MemoryStats stats_;
+    std::size_t cache_budget_ = cache_limit;
     Program program_;
     std::optional<bool> packed_int8_supported_;
     MatmulTile tiled_matmul_{

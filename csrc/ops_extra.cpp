@@ -1005,7 +1005,7 @@ void fused_sgd_common(
     }
     for (size_t i = 0; i < params.size(); ++i) {
         auto p = params[i];
-        const auto& g = grads[i];
+        auto g = grads[i];
         check_iris_fp32(p, "_fused_sgd_");
         check_iris_fp32(g, "_fused_sgd_");
         if (!p.numel()) continue;
@@ -1032,6 +1032,7 @@ void fused_sgd_common(
                        static_cast<float>(weight_decay), static_cast<float>(momentum),
                        lr_val, static_cast<float>(dampening), nesterov, maximize, is_first_step);
         if (!p_contig) p.copy_(p_work);
+        if (gs_t.defined() && !g_work.is_same(g)) g.copy_(g_work);
         if (m_copyback) momentum_buffer_list[i].copy_(m_work);
     }
 }
@@ -1080,7 +1081,7 @@ void fused_adam_common(
     }
     for (size_t i = 0; i < n; ++i) {
         auto p = params[i];
-        const auto& g = grads[i];
+        auto g = grads[i];
         auto ea = exp_avgs[i];
         auto eas = exp_avg_sqs[i];
         check_iris_fp32(p, "_fused_adam_");
@@ -1097,21 +1098,23 @@ void fused_adam_common(
         }
         step_t = step_t.contiguous();
 
-        const bool p_c = p.is_contiguous();
-        const bool ea_c = ea.is_contiguous();
-        const bool eas_c = eas.is_contiguous();
+        const auto meas = amsgrad ? max_exp_avg_sqs[i] : at::Tensor{};
+        if (amsgrad) check_iris_fp32(meas, "_fused_adam_");
+        const auto shares_layout = [&](const at::Tensor& tensor) {
+            return !tensor.is_neg() && tensor.sizes() == p.sizes() && tensor.strides() == p.strides();
+        };
+        // A common dense layout lets the kernel traverse physical storage directly.
+        const bool dense = !p.is_contiguous() && !p.is_neg() && p.is_non_overlapping_and_dense() &&
+            shares_layout(g) && shares_layout(ea) && shares_layout(eas) && (!amsgrad || shares_layout(meas));
+        const bool p_c = dense || p.is_contiguous();
+        const bool ea_c = dense || ea.is_contiguous();
+        const bool eas_c = dense || eas.is_contiguous();
         auto p_w = p_c ? p : p.contiguous();
-        const auto g_w = g.contiguous();
+        const auto g_w = dense ? g : g.contiguous();
         auto ea_w = ea_c ? ea : ea.contiguous();
         auto eas_w = eas_c ? eas : eas.contiguous();
-        at::Tensor meas_w;
-        bool meas_copyback = false;
-        if (amsgrad) {
-            auto meas = max_exp_avg_sqs[i];
-            check_iris_fp32(meas, "_fused_adam_");
-            if (meas.is_contiguous()) meas_w = meas;
-            else { meas_w = meas.contiguous(); meas_copyback = true; }
-        }
+        const bool meas_copyback = amsgrad && !dense && !meas.is_contiguous();
+        const auto meas_w = meas_copyback ? meas.contiguous() : meas;
         fused_adam_step(buf(p_w), buf(g_w), buf(ea_w), buf(eas_w), buf(meas_w),
                         buf(step_t), lr_buf, buf(gs_t), buf(fi_t),
                         static_cast<cl_ulong>(p_w.storage_offset()),
@@ -1125,6 +1128,7 @@ void fused_adam_common(
                         static_cast<float>(weight_decay), static_cast<float>(eps),
                         amsgrad, maximize, decoupled_wd);
         if (!p_c) p.copy_(p_w);
+        if (gs_t.defined() && !g_w.is_same(g)) g.copy_(g_w);
         if (!ea_c) ea.copy_(ea_w);
         if (!eas_c) eas.copy_(eas_w);
         if (meas_copyback) max_exp_avg_sqs[i].copy_(meas_w);
