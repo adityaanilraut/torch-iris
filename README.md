@@ -33,7 +33,7 @@ With the environment above and the x64 MSVC toolchain loaded, build from the rep
 ```powershell
 & $iris -m pip install setuptools wheel
 & $iris -m pip wheel --no-build-isolation --no-deps --wheel-dir dist .
-& $iris -m pip install --force-reinstall --no-deps dist\torch_iris-0.18.0-cp312-cp312-win_amd64.whl
+& $iris -m pip install --force-reinstall --no-deps dist\torch_iris-0.18.1-cp312-cp312-win_amd64.whl
 ```
 
 ## Quick Start
@@ -165,7 +165,7 @@ Install `pytest` (and `torchvision` for vision tests) in your environment and ru
 & $iris -m pytest -p no:cacheprovider -q tests
 
 # Run standalone parity scopes against the built wheel
-$wheel = 'dist\torch_iris-0.18.0-cp312-cp312-win_amd64.whl'
+$wheel = 'dist\torch_iris-0.18.1-cp312-cp312-win_amd64.whl'
 foreach ($scope in 'forward', 'training', 'operators') {
     & $iris -m parity.run iris --scope $scope --wheel $wheel --output "parity-$scope.json"
     if ($LASTEXITCODE -ne 0) { throw "Parity failed for $scope" }
@@ -175,6 +175,8 @@ foreach ($scope in 'forward', 'training', 'operators') {
 The hosted Windows job builds, installs, and imports the wheel and publishes its SHA-256. Physical GPU verification runs separately. Parity reports count per-case CPU fallback calls and distinguish native kernels, on-device emulation, CPU fallback, blocked cases, and failures. If FP16 is unavailable, its cases are marked `hardware_blocked` and the scope exits incomplete. Set `$env:TORCH_IRIS_CPU_FALLBACK = '0'` for GPU-only verification. Set `$env:TORCH_IRIS_MASK_OPTIONAL_FEATURES = '1'` before starting a separate process to verify portable kernels with FP16, subgroup kernels, and packed INT8 acceleration disabled. Supply a CUDA reference only when captured on a physical NVIDIA GPU.
 
 Run `& $iris -m parity.benchmark --cpu-threads 4 --output benchmark.json` for synchronized FP32 measurements of matrix multiplication, MLP and CNN training steps, causal attention, and a matrix multiplication with input and output copies included.
+
+Use the [bottleneck benchmark notebook](parity/torch_iris_bottleneck_benchmark.ipynb) for a serial 0.18.0 versus 0.18.1 comparison with Windows memory monitoring and OpenCL command profiling. The [0.18.1 performance report](docs/performance-0.18.1.md) records the workloads, hardware limits, and measured results.
 
 | Workload | Exercised scope | Executable coverage |
 | --- | --- | --- |

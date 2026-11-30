@@ -74,11 +74,17 @@ class SynchronizedTrace(TorchDispatchMode):
 def prepare_gpt(case):
     device = "iris:0"
     small = case.startswith("gpt-small")
+    medium = case.startswith("gpt-mid")
     amp = not case.endswith("fp32")
     fused = "-fused-" in case
     tracing = case.endswith("trace")
     batch = 4 if "b4" in case else 1
-    width, layers, heads, vocab, context = (192, 3, 3, 4096, 128) if small else (768, 12, 12, 32000, 256)
+    if small:
+        width, layers, heads, vocab, context = 192, 3, 3, 4096, 128
+    elif medium:
+        width, layers, heads, vocab, context = 384, 6, 6, 8192, 256
+    else:
+        width, layers, heads, vocab, context = 768, 12, 12, 32000, 256
     accumulation = 1 if small or tracing else 4 // batch
     model = GPT(width, layers, heads, vocab, context).to(device)
     model.head.weight = model.token.weight

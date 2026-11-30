@@ -15,12 +15,17 @@ from time import perf_counter
 
 MIB = 1 << 20
 DEVICE = "iris:0"
-CASES = (
+DEFAULT_CASES = (
     "allocation", "mm-small", "mm-fp32", "mm-fp16", "linear-backward", "bmm-backward",
-    "sdpa-backward", "embedding-backward", "cast", "download", "sdpa-math-backward",
-    "sdpa-amp-backward", "sdpa-math-amp-backward", "cast-transpose", "mm-nt", "mm-tn",
+    "sdpa-backward", "embedding-backward", "cast", "download",
+)
+CASES = (
+    *DEFAULT_CASES, "sdpa-math-backward",
+    "sdpa-amp-backward", "sdpa-math-amp-backward", "cast-transpose", "mm-nt", "mm-tn", "mm-deep-k",
     "broadcast-weight-backward", "singleton-reduction",
+    "adamw-contiguous", "adamw-strided", "pointwise-dense",
     "gpt-small-fp32", "gpt-small-amp", "gpt-small-fused-fp32", "gpt-small-fused-amp",
+    "gpt-mid-fp32", "gpt-mid-amp", "gpt-mid-b4-amp",
     "gpt-base-fp32", "gpt-base-amp", "gpt-base-b4-amp", "gpt-base-trace",
 )
 
@@ -83,6 +88,8 @@ def prepare(case, torch):
             a, b = rand(256, 3072), rand(768, 3072).t()
         elif case == "mm-tn":
             a, b = rand(256, 3072).t(), rand(256, 768)
+        elif case == "mm-deep-k":
+            a, b = rand(256, 8192), rand(8192, 512)
         else:
             a, b = (rand(size, size, dtype=dtype) for _ in range(2))
         return lambda: a @ b, {"shapes": [list(a.shape), list(b.shape)],
@@ -103,6 +110,17 @@ def prepare(case, torch):
     if case == "singleton-reduction":
         tensor = rand(1, 192, 4096)
         return lambda: tensor.sum(0), {"shape": list(tensor.shape), "dimension": 0}
+    if case == "pointwise-dense":
+        a, b = (rand(4096, 4096).t() for _ in range(2))
+        return lambda: a.add_(b, alpha=0.25), {"shape": list(a.shape), "strides": list(a.stride())}
+    if case.startswith("adamw-"):
+        values, grad = (rand(2048, 2048) for _ in range(2))
+        if case == "adamw-strided":
+            values, grad = values.t(), grad.t()
+        parameter = torch.nn.Parameter(values)
+        parameter.grad = grad
+        optimizer = torch.optim.AdamW([parameter], fused=True)
+        return optimizer.step, {"shape": list(values.shape), "strides": list(values.stride())}
     if case == "bmm-backward":
         a, b = (rand(1, 256, 64, 12).transpose(2, 3).transpose(1, 2).requires_grad_()
                 for _ in range(2))
@@ -164,15 +182,25 @@ def worker(case, args):
     monitor = Thread(target=sample, daemon=True)
     monitor.start()
     step = result = check_training = None
-    row = {"case": case, "version": torch_iris.__version__, "torch": torch.__version__,
+    row = {"case": case, "version": torch_iris.__version__, "python": sys.version.split()[0],
+           "torch": torch.__version__,
+           "warmup": args.warmup, "repeats": args.repeats, "min_available_mib": args.min_available_mib,
            "device": vars(torch_iris.get_device_properties())}
     try:
         extra = 0
         if case in {"embedding-backward", "linear-backward", "download"}:
             extra = 320
+        if case.startswith("adamw-"):
+            extra = 160
+        if case == "pointwise-dense":
+            extra = 220
         if case.startswith("gpt-base"):
             # FP32 weights, gradients and Adam moments already require about 1.64 GiB.
             extra = 2000 if case == "gpt-base-fp32" else 2300
+            if case.endswith("trace"):
+                extra = 1300  # Forward and backward only, without optimizer state.
+        elif case.startswith("gpt-mid"):
+            extra = 450 if "b4" in case else 350
         check_headroom(extra)
         step, row["workload"] = prepare(case, torch)
         trace = row["workload"].pop("trace", None)
@@ -210,15 +238,21 @@ def worker(case, args):
         if trace is not None:
             row["trace"] = trace.summary(args.warmup)
         if args.kernel_profile and hasattr(torch_iris._C, "_begin_kernel_profile"):
-            check_headroom()
-            torch_iris._C._begin_kernel_profile()
             try:
-                step()
-                torch_iris.synchronize()
-            finally:
-                row["kernel_profile"] = torch_iris._C._end_kernel_profile()
+                check_headroom()
+                torch_iris._C._begin_kernel_profile()
+                try:
+                    step()
+                    torch_iris.synchronize()
+                finally:
+                    profile = torch_iris._C._end_kernel_profile()
+                check_headroom()
+                row["kernel_profile"] = profile
+            except (MemoryError, torch.OutOfMemoryError) as exc:
+                row["profile_skipped"] = str(exc)
     except (MemoryError, torch.OutOfMemoryError) as exc:
-        row["skipped"] = str(exc)
+        row.update(skipped=str(exc), iris_memory=torch_iris.memory_stats(),
+                   process_memory=process_memory(), fallbacks=torch_iris.fallback_stats())
     finally:
         del step, result, check_training
         cleanup(torch_iris)
@@ -231,7 +265,7 @@ def worker(case, args):
 
 def suite(args):
     results = []
-    for case in args.cases or CASES[:10]:
+    for case in args.cases or DEFAULT_CASES:
         command = [sys.executable, "-m", "parity.performance", "--worker", case,
                    "--warmup", str(args.warmup), "--repeats", str(args.repeats),
                    "--min-available-mib", str(args.min_available_mib)]

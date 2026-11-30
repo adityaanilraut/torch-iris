@@ -58,6 +58,10 @@ def capabilities():
                 "native_vector_width_half": (0x103C, uint), "host_unified_memory": (0x1035, uint),
                 "opencl_c": (0x103D, None), "svm_capabilities": (0x1053, ulong),
                 "subgroups": (0x4108, size), "fp32_atomic_capabilities": (0x4231, ulong),
+                "ip_version_intel": (0x4250, uint), "device_id_intel": (0x4251, uint),
+                "slices_intel": (0x4252, uint), "subslices_per_slice_intel": (0x4253, uint),
+                "eus_per_subslice_intel": (0x4254, uint), "threads_per_eu_intel": (0x4255, uint),
+                "features_intel": (0x4256, ulong),
             }
             result = {key: info(device, *field) for key, field in fields.items()}
             result["extensions"] = sorted(result["extensions"].split())

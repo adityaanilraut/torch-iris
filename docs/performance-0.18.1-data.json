@@ -1,0 +1,5620 @@
+{
+  "baseline_source": "2a6b930",
+  "candidate_wheel": "torch_iris-0.18.1-cp312-cp312-win_amd64.whl",
+  "candidate_wheel_sha256": "4fe4e1e25740c0af86276a4bcf8c3e36728355347c2d51d07fdaf382326ca16d",
+  "device": {
+    "name": "Intel(R) Iris(R) Xe Graphics",
+    "compute_units": 80,
+    "max_work_group": 512,
+    "max_work_item_sizes": [
+      512,
+      512,
+      512
+    ],
+    "max_clock_mhz": 1300,
+    "max_alloc_bytes": 1728321536,
+    "cache_line_bytes": 64,
+    "global_cache_bytes": 2949120,
+    "global_memory_bytes": 3456643072,
+    "local_memory_type": 1,
+    "local_memory_bytes": 65536,
+    "driver": "32.0.101.7092",
+    "version": "OpenCL 3.0 NEO ",
+    "extensions": [
+      "cl_ext_float_atomics",
+      "cl_intel_accelerator",
+      "cl_intel_command_queue_families",
+      "cl_intel_d3d11_nv12_media_sharing",
+      "cl_intel_device_attribute_query",
+      "cl_intel_driver_diagnostics",
+      "cl_intel_dx9_media_sharing",
+      "cl_intel_media_block_io",
+      "cl_intel_mem_force_host_memory",
+      "cl_intel_packed_yuv",
+      "cl_intel_planar_yuv",
+      "cl_intel_required_subgroup_size",
+      "cl_intel_sharing_format_query",
+      "cl_intel_simultaneous_sharing",
+      "cl_intel_spirv_media_block_io",
+      "cl_intel_spirv_subgroups",
+      "cl_intel_split_work_group_barrier",
+      "cl_intel_subgroup_local_block_io",
+      "cl_intel_subgroups",
+      "cl_intel_subgroups_char",
+      "cl_intel_subgroups_long",
+      "cl_intel_subgroups_short",
+      "cl_intel_unified_shared_memory",
+      "cl_khr_3d_image_writes",
+      "cl_khr_byte_addressable_store",
+      "cl_khr_create_command_queue",
+      "cl_khr_d3d10_sharing",
+      "cl_khr_d3d11_sharing",
+      "cl_khr_depth_images",
+      "cl_khr_device_uuid",
+      "cl_khr_dx9_media_sharing",
+      "cl_khr_expect_assume",
+      "cl_khr_extended_bit_ops",
+      "cl_khr_external_memory",
+      "cl_khr_fp16",
+      "cl_khr_gl_depth_images",
+      "cl_khr_gl_event",
+      "cl_khr_gl_msaa_sharing",
+      "cl_khr_gl_sharing",
+      "cl_khr_global_int32_base_atomics",
+      "cl_khr_global_int32_extended_atomics",
+      "cl_khr_icd",
+      "cl_khr_il_program",
+      "cl_khr_image2d_from_buffer",
+      "cl_khr_int64_base_atomics",
+      "cl_khr_int64_extended_atomics",
+      "cl_khr_integer_dot_product",
+      "cl_khr_local_int32_base_atomics",
+      "cl_khr_local_int32_extended_atomics",
+      "cl_khr_mipmap_image",
+      "cl_khr_mipmap_image_writes",
+      "cl_khr_pci_bus_info",
+      "cl_khr_priority_hints",
+      "cl_khr_spir",
+      "cl_khr_spirv_linkonce_odr",
+      "cl_khr_spirv_no_integer_wrap_decoration",
+      "cl_khr_subgroup_ballot",
+      "cl_khr_subgroup_clustered_reduce",
+      "cl_khr_subgroup_extended_types",
+      "cl_khr_subgroup_non_uniform_arithmetic",
+      "cl_khr_subgroup_non_uniform_vote",
+      "cl_khr_subgroup_shuffle",
+      "cl_khr_subgroup_shuffle_relative",
+      "cl_khr_suggested_local_work_size",
+      "cl_khr_throttle_hints"
+    ],
+    "double_fp_config": 0,
+    "half_fp_config": 63,
+    "native_vector_width_int": 4,
+    "native_vector_width_float": 1,
+    "native_vector_width_half": 8,
+    "host_unified_memory": 1,
+    "opencl_c": "OpenCL C 1.2 ",
+    "svm_capabilities": 1,
+    "subgroups": [
+      8,
+      16,
+      32
+    ],
+    "fp32_atomic_capabilities": 458759,
+    "ip_version_intel": 50331648,
+    "device_id_intel": 39497,
+    "slices_intel": 1,
+    "subslices_per_slice_intel": 10,
+    "eus_per_subslice_intel": 8,
+    "threads_per_eu_intel": 7,
+    "features_intel": 1
+  },
+  "paired_notebook": {
+    "0.18.0": [
+      {
+        "case": "allocation",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "bytes": 1048576
+        },
+        "samples_ms": [
+          0.006099988240748644,
+          0.005700014298781753,
+          0.005699985194951296,
+          0.005299982149153948,
+          0.005199981387704611,
+          0.005399982910603285,
+          0.005400012014433742
+        ],
+        "median_ms": 0.005400012014433742,
+        "mad_ms": 0.00020003062672913074,
+        "host_call_samples_ms": [
+          0.0041000021155923605,
+          0.0037999998312443495,
+          0.0037999998312443495,
+          0.0034999975468963385,
+          0.0034999975468963385,
+          0.0036999990697950125,
+          0.0034999975468963385
+        ],
+        "host_call_median_ms": 0.0036999990697950125,
+        "iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 1048576,
+          "reserved_bytes": 1048576,
+          "allocations": 1,
+          "reuses": 8,
+          "peak_allocated_bytes": 1048576,
+          "peak_reserved_bytes": 1048576,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 290103296,
+          "peak_commit_bytes": 511668224
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2303676416,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 1,
+          "reuses": 8,
+          "peak_allocated_bytes": 1048576,
+          "peak_reserved_bytes": 1048576,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "mm-small",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shapes": [
+            [
+              128,
+              128
+            ],
+            [
+              128,
+              128
+            ]
+          ],
+          "strides": [
+            [
+              128,
+              1
+            ],
+            [
+              128,
+              1
+            ]
+          ],
+          "flops": 4194304,
+          "dtype": "torch.float32"
+        },
+        "samples_ms": [
+          0.19589997828006744,
+          0.20099998801015317,
+          0.20280000171624124,
+          0.20710000535473228,
+          0.2103000006172806,
+          0.2094999945256859,
+          0.1883000077214092
+        ],
+        "median_ms": 0.20280000171624124,
+        "mad_ms": 0.006699992809444666,
+        "host_call_samples_ms": [
+          0.013199984095990658,
+          0.012299977242946625,
+          0.012400007108226418,
+          0.03309999010525644,
+          0.0213000166695565,
+          0.01069999416358769,
+          0.011299998732283711
+        ],
+        "host_call_median_ms": 0.012400007108226418,
+        "iris_memory": {
+          "allocated_bytes": 131072,
+          "cached_bytes": 65536,
+          "reserved_bytes": 196608,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 196608,
+          "peak_reserved_bytes": 196608,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 314236928,
+          "peak_commit_bytes": 535379968
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2274770944,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 196608,
+          "peak_reserved_bytes": 196608,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "mm-fp32",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shapes": [
+            [
+              2048,
+              2048
+            ],
+            [
+              2048,
+              2048
+            ]
+          ],
+          "strides": [
+            [
+              2048,
+              1
+            ],
+            [
+              2048,
+              1
+            ]
+          ],
+          "flops": 17179869184,
+          "dtype": "torch.float32"
+        },
+        "samples_ms": [
+          22.61960000032559,
+          23.0996000173036,
+          23.003800015430897,
+          23.057799990056083,
+          22.500399994896725,
+          23.214299988467246,
+          22.888800012879074
+        ],
+        "median_ms": 23.003800015430897,
+        "mad_ms": 0.11500000255182385,
+        "host_call_samples_ms": [
+          0.0557999883312732,
+          0.07940002251416445,
+          0.0740000104997307,
+          0.07259999983943999,
+          0.0653000024612993,
+          0.13699999544769526,
+          0.13219998800195754
+        ],
+        "host_call_median_ms": 0.0740000104997307,
+        "iris_memory": {
+          "allocated_bytes": 33554432,
+          "cached_bytes": 16777216,
+          "reserved_bytes": 50331648,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 50331648,
+          "peak_reserved_bytes": 50331648,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 365326336,
+          "peak_commit_bytes": 585506816
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2234138624,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 50331648,
+          "peak_reserved_bytes": 50331648,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "mm-fp16",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shapes": [
+            [
+              2048,
+              2048
+            ],
+            [
+              2048,
+              2048
+            ]
+          ],
+          "strides": [
+            [
+              2048,
+              1
+            ],
+            [
+              2048,
+              1
+            ]
+          ],
+          "flops": 17179869184,
+          "dtype": "torch.float16"
+        },
+        "samples_ms": [
+          16.21339999837801,
+          15.835199999855831,
+          15.881100000115111,
+          16.16120000835508,
+          16.012699983548373,
+          16.0590999876149,
+          16.00599999073893
+        ],
+        "median_ms": 16.012699983548373,
+        "mad_ms": 0.1315999834332615,
+        "host_call_samples_ms": [
+          0.07559999357908964,
+          0.04429998807609081,
+          0.07249999907799065,
+          0.057199998991563916,
+          0.05329999839887023,
+          0.1281999866478145,
+          0.08719999459572136
+        ],
+        "host_call_median_ms": 0.07249999907799065,
+        "iris_memory": {
+          "allocated_bytes": 16777216,
+          "cached_bytes": 8388608,
+          "reserved_bytes": 25165824,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 25165824,
+          "peak_reserved_bytes": 25165824,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 338677760,
+          "peak_commit_bytes": 558792704
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2262503424,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 25165824,
+          "peak_reserved_bytes": 25165824,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "mm-nt",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shapes": [
+            [
+              256,
+              3072
+            ],
+            [
+              3072,
+              768
+            ]
+          ],
+          "strides": [
+            [
+              3072,
+              1
+            ],
+            [
+              1,
+              3072
+            ]
+          ],
+          "flops": 1207959552,
+          "dtype": "torch.float32"
+        },
+        "samples_ms": [
+          2.816399995936081,
+          2.7277999906800687,
+          2.748500002780929,
+          2.781699993647635,
+          2.6888000138569623,
+          2.761000010650605,
+          2.9925999988336116
+        ],
+        "median_ms": 2.761000010650605,
+        "mad_ms": 0.03320001997053623,
+        "host_call_samples_ms": [
+          0.03739999374374747,
+          0.01829999382607639,
+          0.012900010915473104,
+          0.01829999382607639,
+          0.023800006601959467,
+          0.015700003132224083,
+          0.0619000056758523
+        ],
+        "host_call_median_ms": 0.01829999382607639,
+        "iris_memory": {
+          "allocated_bytes": 12582912,
+          "cached_bytes": 786432,
+          "reserved_bytes": 13369344,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 13369344,
+          "peak_reserved_bytes": 13369344,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 328024064,
+          "peak_commit_bytes": 547835904
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2269237248,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 13369344,
+          "peak_reserved_bytes": 13369344,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "mm-tn",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shapes": [
+            [
+              3072,
+              256
+            ],
+            [
+              256,
+              768
+            ]
+          ],
+          "strides": [
+            [
+              1,
+              3072
+            ],
+            [
+              768,
+              1
+            ]
+          ],
+          "flops": 1207959552,
+          "dtype": "torch.float32"
+        },
+        "samples_ms": [
+          1.4161000144667923,
+          1.4359999913722277,
+          1.3167999859433621,
+          1.378899993142113,
+          1.313200016738847,
+          1.3344000035431236,
+          1.3556999911088496
+        ],
+        "median_ms": 1.3556999911088496,
+        "mad_ms": 0.03890000516548753,
+        "host_call_samples_ms": [
+          0.05140001303516328,
+          0.04849999095313251,
+          0.04129999433644116,
+          0.04019998596049845,
+          0.042000028770416975,
+          0.03209998249076307,
+          0.03269998705945909
+        ],
+        "host_call_median_ms": 0.04129999433644116,
+        "iris_memory": {
+          "allocated_bytes": 3932160,
+          "cached_bytes": 9437184,
+          "reserved_bytes": 13369344,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 13369344,
+          "peak_reserved_bytes": 13369344,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 328458240,
+          "peak_commit_bytes": 548286464
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2272550912,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 13369344,
+          "peak_reserved_bytes": 13369344,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "mm-deep-k",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shapes": [
+            [
+              256,
+              8192
+            ],
+            [
+              8192,
+              512
+            ]
+          ],
+          "strides": [
+            [
+              8192,
+              1
+            ],
+            [
+              512,
+              1
+            ]
+          ],
+          "flops": 2147483648,
+          "dtype": "torch.float32"
+        },
+        "samples_ms": [
+          3.8394000148400664,
+          3.5782000049948692,
+          3.6774000036530197,
+          3.5974000056739897,
+          3.6572000244632363,
+          3.604600002290681,
+          3.626499994425103
+        ],
+        "median_ms": 3.626499994425103,
+        "mad_ms": 0.030700030038133264,
+        "host_call_samples_ms": [
+          0.04880002234131098,
+          0.02400000812485814,
+          0.021899992134422064,
+          0.02340000355616212,
+          0.018700025975704193,
+          0.0261999957729131,
+          0.019800005247816443
+        ],
+        "host_call_median_ms": 0.02340000355616212,
+        "iris_memory": {
+          "allocated_bytes": 25165824,
+          "cached_bytes": 524288,
+          "reserved_bytes": 25690112,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 25690112,
+          "peak_reserved_bytes": 25690112,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 340062208,
+          "peak_commit_bytes": 560087040
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2267459584,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 25690112,
+          "peak_reserved_bytes": 25690112,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "linear-backward",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "tokens": 256,
+          "input_width": 768,
+          "output_width": 32000
+        },
+        "samples_ms": [
+          39.44059999776073,
+          39.61339997476898,
+          39.44569997838698,
+          39.436699997168034,
+          39.28130000713281,
+          39.28470000391826,
+          39.6838000160642
+        ],
+        "median_ms": 39.44059999776073,
+        "mad_ms": 0.15589999384246767,
+        "host_call_samples_ms": [
+          0.6576999730896205,
+          0.6318999803625047,
+          0.5828999856021255,
+          0.5929999751970172,
+          0.5804999964311719,
+          0.5209000082686543,
+          0.5081999988760799
+        ],
+        "host_call_median_ms": 0.5828999856021255,
+        "iris_memory": {
+          "allocated_bytes": 164626432,
+          "cached_bytes": 99090432,
+          "reserved_bytes": 263716864,
+          "allocations": 6,
+          "reuses": 16,
+          "peak_allocated_bytes": 263716864,
+          "peak_reserved_bytes": 263716864,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 578600960,
+          "peak_commit_bytes": 798478336
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2020012032,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 6,
+          "reuses": 16,
+          "peak_allocated_bytes": 263716864,
+          "peak_reserved_bytes": 263716864,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "bmm-backward",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shape": [
+            1,
+            12,
+            256,
+            64
+          ],
+          "strides": [
+            196608,
+            1,
+            768,
+            12
+          ]
+        },
+        "samples_ms": [
+          1.8907000194303691,
+          1.8309000006411225,
+          1.72460000612773,
+          1.7084999999497086,
+          1.7174000095110387,
+          1.5555999998468906,
+          1.635099994018674
+        ],
+        "median_ms": 1.7174000095110387,
+        "mad_ms": 0.08230001549236476,
+        "host_call_samples_ms": [
+          0.34680002136155963,
+          0.31179998768493533,
+          0.2662000188138336,
+          0.23590002092532814,
+          0.21120000747032464,
+          0.19449999672360718,
+          0.1652000064495951
+        ],
+        "host_call_median_ms": 0.23590002092532814,
+        "iris_memory": {
+          "allocated_bytes": 7864320,
+          "cached_bytes": 1572864,
+          "reserved_bytes": 9437184,
+          "allocations": 6,
+          "reuses": 16,
+          "peak_allocated_bytes": 9437184,
+          "peak_reserved_bytes": 9437184,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 324911104,
+          "peak_commit_bytes": 544202752
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2261409792,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 6,
+          "reuses": 16,
+          "peak_allocated_bytes": 9437184,
+          "peak_reserved_bytes": 9437184,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "broadcast-weight-backward",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "left": [
+            4,
+            128,
+            192
+          ],
+          "weight": [
+            4096,
+            192
+          ]
+        },
+        "samples_ms": [
+          28.345099999569356,
+          28.01869998802431,
+          27.982600004179403,
+          28.33699999609962,
+          28.41260001878254,
+          28.01400001044385,
+          27.907100011361763
+        ],
+        "median_ms": 28.01869998802431,
+        "mad_ms": 0.1115999766625464,
+        "host_call_samples_ms": [
+          0.42570001096464694,
+          0.5600999866146594,
+          0.444200006313622,
+          0.543399975867942,
+          0.5851000023540109,
+          0.49870001384988427,
+          0.44520001392811537
+        ],
+        "host_call_median_ms": 0.49870001384988427,
+        "iris_memory": {
+          "allocated_bytes": 20316160,
+          "cached_bytes": 16121856,
+          "reserved_bytes": 36438016,
+          "allocations": 7,
+          "reuses": 24,
+          "peak_allocated_bytes": 36438016,
+          "peak_reserved_bytes": 36438016,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 351711232,
+          "peak_commit_bytes": 570908672
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2248204288,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 7,
+          "reuses": 24,
+          "peak_allocated_bytes": 36438016,
+          "peak_reserved_bytes": 36438016,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "singleton-reduction",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shape": [
+            1,
+            192,
+            4096
+          ],
+          "dimension": 0
+        },
+        "samples_ms": [
+          23.457599978428334,
+          23.47139999619685,
+          23.592100013047457,
+          24.01659998577088,
+          23.84179999353364,
+          23.809800011804327,
+          23.599699983606115
+        ],
+        "median_ms": 23.599699983606115,
+        "mad_ms": 0.14210000517778099,
+        "host_call_samples_ms": [
+          0.13349999790079892,
+          0.11699998867698014,
+          0.11920000542886555,
+          0.2027000009547919,
+          0.2018999948631972,
+          0.1928000128827989,
+          0.15189999248832464
+        ],
+        "host_call_median_ms": 0.15189999248832464,
+        "iris_memory": {
+          "allocated_bytes": 3145728,
+          "cached_bytes": 3145728,
+          "reserved_bytes": 6291456,
+          "allocations": 2,
+          "reuses": 8,
+          "peak_allocated_bytes": 6291456,
+          "peak_reserved_bytes": 6291456,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 320466944,
+          "peak_commit_bytes": 540512256
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2278174720,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 2,
+          "reuses": 8,
+          "peak_allocated_bytes": 6291456,
+          "peak_reserved_bytes": 6291456,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "sdpa-backward",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shape": [
+            1,
+            12,
+            256,
+            64
+          ],
+          "causal": true,
+          "dtype": "torch.float32"
+        },
+        "samples_ms": [
+          10.852100007468835,
+          10.902500012889504,
+          10.580400004982948,
+          10.503400000743568,
+          10.560199996689335,
+          10.544399992795661,
+          10.582599992631003
+        ],
+        "median_ms": 10.580400004982948,
+        "mad_ms": 0.03600001218728721,
+        "host_call_samples_ms": [
+          0.4437000025063753,
+          0.25090001872740686,
+          0.1844999787863344,
+          0.1790999958757311,
+          0.1737999846227467,
+          0.16060000052675605,
+          0.24550000671297312
+        ],
+        "host_call_median_ms": 0.1844999787863344,
+        "iris_memory": {
+          "allocated_bytes": 3944448,
+          "cached_bytes": 2371584,
+          "reserved_bytes": 6316032,
+          "allocations": 10,
+          "reuses": 32,
+          "peak_allocated_bytes": 6316032,
+          "peak_reserved_bytes": 6316032,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 322035712,
+          "peak_commit_bytes": 541601792
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2278854656,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 10,
+          "reuses": 32,
+          "peak_allocated_bytes": 6316032,
+          "peak_reserved_bytes": 6316032,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "sdpa-amp-backward",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shape": [
+            1,
+            12,
+            256,
+            64
+          ],
+          "causal": true,
+          "dtype": "torch.float16"
+        },
+        "samples_ms": [
+          10.727399989264086,
+          10.81730000441894,
+          10.63209999119863,
+          10.634600010234863,
+          10.543899988988414,
+          10.645899979863316,
+          10.5801000026986
+        ],
+        "median_ms": 10.634600010234863,
+        "mad_ms": 0.054500007536262274,
+        "host_call_samples_ms": [
+          0.1934999891091138,
+          0.2179000002797693,
+          0.16900000628083944,
+          0.18420000560581684,
+          0.1889999839477241,
+          0.1708999916445464,
+          0.16820000018924475
+        ],
+        "host_call_median_ms": 0.18420000560581684,
+        "iris_memory": {
+          "allocated_bytes": 2371584,
+          "cached_bytes": 1585152,
+          "reserved_bytes": 3956736,
+          "allocations": 11,
+          "reuses": 40,
+          "peak_allocated_bytes": 3956736,
+          "peak_reserved_bytes": 3956736,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 320606208,
+          "peak_commit_bytes": 539942912
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2279723008,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 11,
+          "reuses": 40,
+          "peak_allocated_bytes": 3956736,
+          "peak_reserved_bytes": 3956736,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "embedding-backward",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "indices": [
+            1,
+            256
+          ],
+          "weight": [
+            32000,
+            768
+          ]
+        },
+        "samples_ms": [
+          284.19959999155253,
+          284.08959999796934,
+          284.03849998721853,
+          284.2872000182979,
+          284.08420001505874,
+          284.27500001271255,
+          284.197300003143
+        ],
+        "median_ms": 284.197300003143,
+        "mad_ms": 0.08990001515485346,
+        "host_call_samples_ms": [
+          0.3026000049430877,
+          0.29070000164210796,
+          0.29189998167566955,
+          0.49780000699684024,
+          0.31800000579096377,
+          0.31060000765137374,
+          0.3257000062149018
+        ],
+        "host_call_median_ms": 0.31060000765137374,
+        "iris_memory": {
+          "allocated_bytes": 99878912,
+          "cached_bytes": 98304004,
+          "reserved_bytes": 198182916,
+          "allocations": 6,
+          "reuses": 8,
+          "peak_allocated_bytes": 198182912,
+          "peak_reserved_bytes": 198182916,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 512876544,
+          "peak_commit_bytes": 732508160
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2077433856,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 6,
+          "reuses": 8,
+          "peak_allocated_bytes": 198182912,
+          "peak_reserved_bytes": 198182916,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "cast",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "elements": 16777216,
+          "bytes": 100663296,
+          "strides": [
+            1
+          ]
+        },
+        "samples_ms": [
+          4.367999994428828,
+          4.270199977327138,
+          4.214799992041662,
+          4.1520000086165965,
+          4.021700005978346,
+          4.127899999730289,
+          4.462399985641241
+        ],
+        "median_ms": 4.214799992041662,
+        "mad_ms": 0.08689999231137335,
+        "host_call_samples_ms": [
+          0.03359999391250312,
+          0.02759997732937336,
+          0.025999994250014424,
+          0.0329999893438071,
+          0.02519998815841973,
+          0.030499999411404133,
+          0.11509997420944273
+        ],
+        "host_call_median_ms": 0.030499999411404133,
+        "iris_memory": {
+          "allocated_bytes": 67108864,
+          "cached_bytes": 33554432,
+          "reserved_bytes": 100663296,
+          "allocations": 2,
+          "reuses": 8,
+          "peak_allocated_bytes": 100663296,
+          "peak_reserved_bytes": 100663296,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 414420992,
+          "peak_commit_bytes": 634437632
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2114715648,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 2,
+          "reuses": 8,
+          "peak_allocated_bytes": 100663296,
+          "peak_reserved_bytes": 100663296,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "cast-transpose",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "elements": 16777216,
+          "bytes": 100663296,
+          "strides": [
+            1,
+            4096
+          ]
+        },
+        "samples_ms": [
+          264.6154999965802,
+          280.95099999336526,
+          284.4512000156101,
+          285.07909999461845,
+          286.03319998364896,
+          288.73050000402145,
+          293.3993999904487
+        ],
+        "median_ms": 285.07909999461845,
+        "mad_ms": 3.6514000094030052,
+        "host_call_samples_ms": [
+          0.08019999950192869,
+          0.07770000956952572,
+          0.0850000069476664,
+          0.08420000085607171,
+          0.08949998300522566,
+          0.09450002107769251,
+          0.09819999104365706
+        ],
+        "host_call_median_ms": 0.0850000069476664,
+        "iris_memory": {
+          "allocated_bytes": 67108864,
+          "cached_bytes": 33554432,
+          "reserved_bytes": 100663296,
+          "allocations": 2,
+          "reuses": 8,
+          "peak_allocated_bytes": 100663296,
+          "peak_reserved_bytes": 100663296,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 414797824,
+          "peak_commit_bytes": 634834944
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2163875840,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 2,
+          "reuses": 8,
+          "peak_allocated_bytes": 100663296,
+          "peak_reserved_bytes": 100663296,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "pointwise-dense",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shape": [
+            4096,
+            4096
+          ],
+          "strides": [
+            1,
+            4096
+          ]
+        },
+        "samples_ms": [
+          514.2818999884184,
+          519.1334999981336,
+          533.1715999927837,
+          539.5163000212051,
+          536.2839999725111,
+          540.071600000374,
+          539.6459999901708
+        ],
+        "median_ms": 536.2839999725111,
+        "mad_ms": 3.3620000176597387,
+        "host_call_samples_ms": [
+          0.08540000999346375,
+          0.09779998799785972,
+          0.0990999978967011,
+          0.10550001752562821,
+          0.1483999949414283,
+          0.10350000229664147,
+          0.10829998063854873
+        ],
+        "host_call_median_ms": 0.10350000229664147,
+        "iris_memory": {
+          "allocated_bytes": 134217728,
+          "cached_bytes": 0,
+          "reserved_bytes": 134217728,
+          "allocations": 2,
+          "reuses": 0,
+          "peak_allocated_bytes": 134217728,
+          "peak_reserved_bytes": 134217728,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 448671744,
+          "peak_commit_bytes": 668684288
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2153943040,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 2,
+          "reuses": 0,
+          "peak_allocated_bytes": 134217728,
+          "peak_reserved_bytes": 134217728,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "download",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "bytes": 134217728
+        },
+        "samples_ms": [
+          20.677699998486787,
+          34.01730000041425,
+          20.870900014415383,
+          20.72749999933876,
+          28.310099994996563,
+          21.831799997016788,
+          20.56629999424331
+        ],
+        "median_ms": 20.870900014415383,
+        "mad_ms": 0.30460002017207444,
+        "host_call_samples_ms": [
+          20.661599992308766,
+          33.99550000904128,
+          20.85359999909997,
+          20.711999997729436,
+          28.290300018852577,
+          21.81239999481477,
+          20.549600012600422
+        ],
+        "host_call_median_ms": 20.85359999909997,
+        "iris_memory": {
+          "allocated_bytes": 134217728,
+          "cached_bytes": 0,
+          "reserved_bytes": 134217728,
+          "allocations": 1,
+          "reuses": 0,
+          "peak_allocated_bytes": 134217728,
+          "peak_reserved_bytes": 134217728,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 559931392,
+          "peak_commit_bytes": 814260224
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2045865984,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 1,
+          "reuses": 0,
+          "peak_allocated_bytes": 134217728,
+          "peak_reserved_bytes": 134217728,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "adamw-strided",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shape": [
+            2048,
+            2048
+          ],
+          "strides": [
+            1,
+            2048
+          ]
+        },
+        "samples_ms": [
+          31.271799991372973,
+          32.31930002220906,
+          31.985699984943494,
+          31.769299996085465,
+          31.933299993397668,
+          31.319999980041757,
+          31.22040000744164
+        ],
+        "median_ms": 31.769299996085465,
+        "mad_ms": 0.44930001604370773,
+        "host_call_samples_ms": [
+          0.4975999763701111,
+          0.954800023464486,
+          0.4367999790702015,
+          0.5036999937146902,
+          0.34909998066723347,
+          0.5683999916072935,
+          0.42520000715740025
+        ],
+        "host_call_median_ms": 0.4975999763701111,
+        "iris_memory": {
+          "allocated_bytes": 67108868,
+          "cached_bytes": 67108864,
+          "reserved_bytes": 134217732,
+          "allocations": 9,
+          "reuses": 32,
+          "peak_allocated_bytes": 134217732,
+          "peak_reserved_bytes": 134217732,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 448618496,
+          "peak_commit_bytes": 668336128
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2157576192,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 9,
+          "reuses": 32,
+          "peak_allocated_bytes": 134217732,
+          "peak_reserved_bytes": 134217732,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-small-fp32",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "parameters": 2145984,
+          "width": 192,
+          "layers": 3,
+          "heads": 3,
+          "vocab": 4096,
+          "context": 128,
+          "batch": 1,
+          "accumulation": 1,
+          "amp": false,
+          "fused_adamw": false,
+          "tokens_per_step": 128
+        },
+        "training": {
+          "final_loss": 6.565255165100098,
+          "optimizer_updates": 9,
+          "live_iris_bytes": [
+            34336780,
+            34336780,
+            34336780,
+            34336780,
+            34336780,
+            34336780,
+            34336780
+          ]
+        },
+        "samples_ms": [
+          66.08310001320206,
+          58.47639997955412,
+          58.13359998865053,
+          58.56479998328723,
+          58.64179998752661,
+          57.88920001941733,
+          58.02540000877343
+        ],
+        "median_ms": 58.47639997955412,
+        "mad_ms": 0.34279999090358615,
+        "host_call_samples_ms": [
+          16.868500009877607,
+          9.416599990800023,
+          9.40219999756664,
+          9.31339999078773,
+          9.234099998138845,
+          9.092399996006861,
+          8.88229999691248
+        ],
+        "host_call_median_ms": 9.31339999078773,
+        "iris_memory": {
+          "allocated_bytes": 34336776,
+          "cached_bytes": 22375184,
+          "reserved_bytes": 56711960,
+          "allocations": 230,
+          "reuses": 3087,
+          "peak_allocated_bytes": 42725392,
+          "peak_reserved_bytes": 56711960,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 402173952,
+          "peak_commit_bytes": 639909888
+        },
+        "fallbacks": {},
+        "tokens_per_second": 2188.9172391726293,
+        "minimum_available_bytes": 2203328512,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 230,
+          "reuses": 3087,
+          "peak_allocated_bytes": 42725392,
+          "peak_reserved_bytes": 56711960,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-small-amp",
+        "version": "0.18.0",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "parameters": 2145984,
+          "width": 192,
+          "layers": 3,
+          "heads": 3,
+          "vocab": 4096,
+          "context": 128,
+          "batch": 1,
+          "accumulation": 1,
+          "amp": true,
+          "fused_adamw": false,
+          "tokens_per_step": 128
+        },
+        "training": {
+          "final_loss": 6.56574010848999,
+          "optimizer_updates": 9,
+          "live_iris_bytes": [
+            34336788,
+            34336788,
+            34336788,
+            34336788,
+            34336788,
+            34336788,
+            34336788
+          ]
+        },
+        "samples_ms": [
+          62.82689998624846,
+          66.07329999678768,
+          63.957300008041784,
+          69.56380000337958,
+          63.089100003708154,
+          62.69600000814535,
+          71.61230000201613
+        ],
+        "median_ms": 63.957300008041784,
+        "mad_ms": 1.261299999896437,
+        "host_call_samples_ms": [
+          55.85070000961423,
+          59.0006000129506,
+          56.94870001752861,
+          62.51940000220202,
+          56.061600014800206,
+          55.627399997320026,
+          64.51189998188056
+        ],
+        "host_call_median_ms": 56.94870001752861,
+        "iris_memory": {
+          "allocated_bytes": 34336784,
+          "cached_bytes": 27694232,
+          "reserved_bytes": 62031016,
+          "allocations": 280,
+          "reuses": 4038,
+          "peak_allocated_bytes": 40628248,
+          "peak_reserved_bytes": 62031016,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 410124288,
+          "peak_commit_bytes": 647823360
+        },
+        "fallbacks": {},
+        "tokens_per_second": 2001.335265621058,
+        "minimum_available_bytes": 2188492800,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 280,
+          "reuses": 4038,
+          "peak_allocated_bytes": 40628248,
+          "peak_reserved_bytes": 62031016,
+          "cache_reclaims": 0
+        }
+      }
+    ],
+    "0.18.1": [
+      {
+        "case": "allocation",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "bytes": 1048576
+        },
+        "samples_ms": [
+          0.005400012014433742,
+          0.013500015484169126,
+          0.0036999990697950125,
+          0.003100023604929447,
+          0.0029999937396496534,
+          0.0031999952625483274,
+          0.0030999945010989904
+        ],
+        "median_ms": 0.0031999952625483274,
+        "mad_ms": 0.000200001522898674,
+        "host_call_samples_ms": [
+          0.0042000028770416975,
+          0.0036999990697950125,
+          0.0028999929782003164,
+          0.002500019036233425,
+          0.0023999891709536314,
+          0.0025999906938523054,
+          0.0024999899324029684
+        ],
+        "host_call_median_ms": 0.0025999906938523054,
+        "iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 1048576,
+          "reserved_bytes": 1048576,
+          "allocations": 1,
+          "reuses": 8,
+          "peak_allocated_bytes": 1048576,
+          "peak_reserved_bytes": 1048576,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 291303424,
+          "peak_commit_bytes": 513073152
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2306146304,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 1,
+          "reuses": 9,
+          "peak_allocated_bytes": 1048576,
+          "peak_reserved_bytes": 1048576,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 0,
+          "dropped": 0,
+          "commands": []
+        }
+      },
+      {
+        "case": "mm-small",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shapes": [
+            [
+              128,
+              128
+            ],
+            [
+              128,
+              128
+            ]
+          ],
+          "strides": [
+            [
+              128,
+              1
+            ],
+            [
+              128,
+              1
+            ]
+          ],
+          "flops": 4194304,
+          "dtype": "torch.float32"
+        },
+        "samples_ms": [
+          0.22220000391826034,
+          0.21379999816417694,
+          0.22909999825060368,
+          0.21989998640492558,
+          0.22679998073726892,
+          0.23830001009628177,
+          0.21130000823177397
+        ],
+        "median_ms": 0.22220000391826034,
+        "mad_ms": 0.00689999433234334,
+        "host_call_samples_ms": [
+          0.04470002022571862,
+          0.03980001201853156,
+          0.037999998312443495,
+          0.036299985367804766,
+          0.02039998071268201,
+          0.03580001066438854,
+          0.03739999374374747
+        ],
+        "host_call_median_ms": 0.03739999374374747,
+        "iris_memory": {
+          "allocated_bytes": 131072,
+          "cached_bytes": 65536,
+          "reserved_bytes": 196608,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 196608,
+          "peak_reserved_bytes": 196608,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 314290176,
+          "peak_commit_bytes": 535539712
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2278322176,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 3,
+          "reuses": 9,
+          "peak_allocated_bytes": 196608,
+          "peak_reserved_bytes": 196608,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 1,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "matmul_tiled",
+              "count": 1,
+              "total_ns": 60937
+            }
+          ]
+        }
+      },
+      {
+        "case": "mm-fp32",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shapes": [
+            [
+              2048,
+              2048
+            ],
+            [
+              2048,
+              2048
+            ]
+          ],
+          "strides": [
+            [
+              2048,
+              1
+            ],
+            [
+              2048,
+              1
+            ]
+          ],
+          "flops": 17179869184,
+          "dtype": "torch.float32"
+        },
+        "samples_ms": [
+          22.31749999918975,
+          22.768700000597164,
+          22.284200007561594,
+          22.60799999930896,
+          22.451700002420694,
+          22.38880001823418,
+          22.206800000276417
+        ],
+        "median_ms": 22.38880001823418,
+        "mad_ms": 0.10460001067258418,
+        "host_call_samples_ms": [
+          0.10179998935200274,
+          0.0813000078778714,
+          0.08180001168511808,
+          0.11220001033507288,
+          0.09390001650899649,
+          0.11819999781437218,
+          0.060699996538460255
+        ],
+        "host_call_median_ms": 0.09390001650899649,
+        "iris_memory": {
+          "allocated_bytes": 33554432,
+          "cached_bytes": 16777216,
+          "reserved_bytes": 50331648,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 50331648,
+          "peak_reserved_bytes": 50331648,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 365096960,
+          "peak_commit_bytes": 585441280
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2240135168,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 3,
+          "reuses": 9,
+          "peak_allocated_bytes": 50331648,
+          "peak_reserved_bytes": 50331648,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 1,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "matmul_blocked_sg8_aligned",
+              "count": 1,
+              "total_ns": 21673645
+            }
+          ]
+        }
+      },
+      {
+        "case": "mm-fp16",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shapes": [
+            [
+              2048,
+              2048
+            ],
+            [
+              2048,
+              2048
+            ]
+          ],
+          "strides": [
+            [
+              2048,
+              1
+            ],
+            [
+              2048,
+              1
+            ]
+          ],
+          "flops": 17179869184,
+          "dtype": "torch.float16"
+        },
+        "samples_ms": [
+          18.25039999675937,
+          18.24279999709688,
+          16.475999989779666,
+          16.274399997200817,
+          16.113499994389713,
+          16.144299996085465,
+          16.051099984906614
+        ],
+        "median_ms": 16.274399997200817,
+        "mad_ms": 0.2015999925788492,
+        "host_call_samples_ms": [
+          0.17240000306628644,
+          0.13689999468624592,
+          0.16140000661835074,
+          0.11899997480213642,
+          0.09059999138116837,
+          0.0686999992467463,
+          0.07020001066848636
+        ],
+        "host_call_median_ms": 0.11899997480213642,
+        "iris_memory": {
+          "allocated_bytes": 16777216,
+          "cached_bytes": 8388608,
+          "reserved_bytes": 25165824,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 25165824,
+          "peak_reserved_bytes": 25165824,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 339038208,
+          "peak_commit_bytes": 559325184
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2243518464,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 3,
+          "reuses": 9,
+          "peak_allocated_bytes": 25165824,
+          "peak_reserved_bytes": 25165824,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 1,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "matmul_blocked_sg8_aligned_half",
+              "count": 1,
+              "total_ns": 15992135
+            }
+          ]
+        }
+      },
+      {
+        "case": "mm-nt",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shapes": [
+            [
+              256,
+              3072
+            ],
+            [
+              3072,
+              768
+            ]
+          ],
+          "strides": [
+            [
+              3072,
+              1
+            ],
+            [
+              1,
+              3072
+            ]
+          ],
+          "flops": 1207959552,
+          "dtype": "torch.float32"
+        },
+        "samples_ms": [
+          2.7218000032007694,
+          2.702300000237301,
+          2.7375000063329935,
+          2.7071000076830387,
+          2.654399984749034,
+          2.6661999872885644,
+          2.7703999949153513
+        ],
+        "median_ms": 2.7071000076830387,
+        "mad_ms": 0.030399998649954796,
+        "host_call_samples_ms": [
+          0.022299995180219412,
+          0.014499993994832039,
+          0.014899997040629387,
+          0.014399993233382702,
+          0.014399993233382702,
+          0.016699981642886996,
+          0.015300000086426735
+        ],
+        "host_call_median_ms": 0.014899997040629387,
+        "iris_memory": {
+          "allocated_bytes": 12582912,
+          "cached_bytes": 786432,
+          "reserved_bytes": 13369344,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 13369344,
+          "peak_reserved_bytes": 13369344,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 328429568,
+          "peak_commit_bytes": 548327424
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2262040576,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 3,
+          "reuses": 9,
+          "peak_allocated_bytes": 13369344,
+          "peak_reserved_bytes": 13369344,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 1,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "matmul_blocked_sg8_aligned",
+              "count": 1,
+              "total_ns": 2578906
+            }
+          ]
+        }
+      },
+      {
+        "case": "mm-tn",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shapes": [
+            [
+              3072,
+              256
+            ],
+            [
+              256,
+              768
+            ]
+          ],
+          "strides": [
+            [
+              1,
+              3072
+            ],
+            [
+              768,
+              1
+            ]
+          ],
+          "flops": 1207959552,
+          "dtype": "torch.float32"
+        },
+        "samples_ms": [
+          1.4556999958585948,
+          1.3651000044774264,
+          1.3569000002462417,
+          1.3604999985545874,
+          1.3673999928869307,
+          1.357600005576387,
+          1.3876000011805445
+        ],
+        "median_ms": 1.3651000044774264,
+        "mad_ms": 0.007499998901039362,
+        "host_call_samples_ms": [
+          0.05050000618211925,
+          0.025399989681318402,
+          0.015500001609325409,
+          0.02680000034160912,
+          0.025599991204217076,
+          0.0213000166695565,
+          0.03779999678954482
+        ],
+        "host_call_median_ms": 0.025599991204217076,
+        "iris_memory": {
+          "allocated_bytes": 3932160,
+          "cached_bytes": 9437184,
+          "reserved_bytes": 13369344,
+          "allocations": 3,
+          "reuses": 8,
+          "peak_allocated_bytes": 13369344,
+          "peak_reserved_bytes": 13369344,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 328339456,
+          "peak_commit_bytes": 548286464
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2249916416,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 3,
+          "reuses": 9,
+          "peak_allocated_bytes": 13369344,
+          "peak_reserved_bytes": 13369344,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 1,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "matmul_blocked_sg8_aligned",
+              "count": 1,
+              "total_ns": 1107395
+            }
+          ]
+        }
+      },
+      {
+        "case": "mm-deep-k",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shapes": [
+            [
+              256,
+              8192
+            ],
+            [
+              8192,
+              512
+            ]
+          ],
+          "strides": [
+            [
+              8192,
+              1
+            ],
+            [
+              512,
+              1
+            ]
+          ],
+          "flops": 2147483648,
+          "dtype": "torch.float32"
+        },
+        "samples_ms": [
+          2.721499971812591,
+          2.627500012749806,
+          2.650399983394891,
+          2.730999985942617,
+          3.0690999992657453,
+          2.8661999967880547,
+          2.6437999913468957
+        ],
+        "median_ms": 2.721499971812591,
+        "mad_ms": 0.07769998046569526,
+        "host_call_samples_ms": [
+          0.025399989681318402,
+          0.04010001430287957,
+          0.024999986635521054,
+          0.03309999010525644,
+          0.13040000339969993,
+          0.13470000703819096,
+          0.058200006606057286
+        ],
+        "host_call_median_ms": 0.04010001430287957,
+        "iris_memory": {
+          "allocated_bytes": 25165824,
+          "cached_bytes": 4718592,
+          "reserved_bytes": 29884416,
+          "allocations": 4,
+          "reuses": 16,
+          "peak_allocated_bytes": 29884416,
+          "peak_reserved_bytes": 29884416,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 344485888,
+          "peak_commit_bytes": 564641792
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2236231680,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 4,
+          "reuses": 18,
+          "peak_allocated_bytes": 29884416,
+          "peak_reserved_bytes": 29884416,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 2,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "matmul_blocked_sg8_aligned",
+              "count": 1,
+              "total_ns": 2311406
+            },
+            {
+              "name": "sum_2d_dim0",
+              "count": 1,
+              "total_ns": 67500
+            }
+          ]
+        }
+      },
+      {
+        "case": "linear-backward",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "tokens": 256,
+          "input_width": 768,
+          "output_width": 32000
+        },
+        "samples_ms": [
+          27.595599996857345,
+          27.80650000204332,
+          27.89979998487979,
+          27.320100023644045,
+          27.460600016638637,
+          27.176300005521625,
+          26.99769998434931
+        ],
+        "median_ms": 27.460600016638637,
+        "mad_ms": 0.2843000111170113,
+        "host_call_samples_ms": [
+          0.6030999938957393,
+          0.545499991858378,
+          0.5358999769669026,
+          0.6136000156402588,
+          0.7194000063464046,
+          0.682399986544624,
+          0.5251999828033149
+        ],
+        "host_call_median_ms": 0.6030999938957393,
+        "iris_memory": {
+          "allocated_bytes": 164626432,
+          "cached_bytes": 102236160,
+          "reserved_bytes": 266862592,
+          "allocations": 7,
+          "reuses": 24,
+          "peak_allocated_bytes": 263716864,
+          "peak_reserved_bytes": 266862592,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 582217728,
+          "peak_commit_bytes": 801972224
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2025177088,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 7,
+          "reuses": 27,
+          "peak_allocated_bytes": 263716864,
+          "peak_reserved_bytes": 266862592,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 3,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "matmul_blocked_sg8_aligned",
+              "count": 2,
+              "total_ns": 26355989
+            },
+            {
+              "name": "sum_2d_dim0",
+              "count": 1,
+              "total_ns": 80364
+            }
+          ]
+        }
+      },
+      {
+        "case": "bmm-backward",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shape": [
+            1,
+            12,
+            256,
+            64
+          ],
+          "strides": [
+            196608,
+            1,
+            768,
+            12
+          ]
+        },
+        "samples_ms": [
+          1.9667000160552561,
+          1.8543000041972846,
+          1.7874000186566263,
+          1.702100009424612,
+          1.5762999828439206,
+          1.5958999865688384,
+          1.5733000182081014
+        ],
+        "median_ms": 1.702100009424612,
+        "mad_ms": 0.12580002658069134,
+        "host_call_samples_ms": [
+          0.3910000086762011,
+          0.3005000180564821,
+          0.28600002406165004,
+          0.21090000518597662,
+          0.17259997548535466,
+          0.1697000116109848,
+          0.1674000232014805
+        ],
+        "host_call_median_ms": 0.21090000518597662,
+        "iris_memory": {
+          "allocated_bytes": 7864320,
+          "cached_bytes": 1572864,
+          "reserved_bytes": 9437184,
+          "allocations": 6,
+          "reuses": 16,
+          "peak_allocated_bytes": 9437184,
+          "peak_reserved_bytes": 9437184,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 324935680,
+          "peak_commit_bytes": 544313344
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2285395968,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 6,
+          "reuses": 18,
+          "peak_allocated_bytes": 9437184,
+          "peak_reserved_bytes": 9437184,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 2,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "matmul_tiled",
+              "count": 1,
+              "total_ns": 818593
+            },
+            {
+              "name": "matmul_blocked",
+              "count": 1,
+              "total_ns": 447135
+            }
+          ]
+        }
+      },
+      {
+        "case": "broadcast-weight-backward",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "left": [
+            4,
+            128,
+            192
+          ],
+          "weight": [
+            4096,
+            192
+          ]
+        },
+        "samples_ms": [
+          2.7562000032048672,
+          2.7077000122517347,
+          2.6280000165570527,
+          2.5526999961584806,
+          2.630900009535253,
+          2.652199997100979,
+          2.6474999904166907
+        ],
+        "median_ms": 2.6474999904166907,
+        "mad_ms": 0.019499973859637976,
+        "host_call_samples_ms": [
+          0.3595000016503036,
+          0.30220000189729035,
+          0.24530000519007444,
+          0.19799999427050352,
+          0.2668999950401485,
+          0.28709997422993183,
+          0.2899999963119626
+        ],
+        "host_call_median_ms": 0.28709997422993183,
+        "iris_memory": {
+          "allocated_bytes": 20316160,
+          "cached_bytes": 3538944,
+          "reserved_bytes": 23855104,
+          "allocations": 6,
+          "reuses": 25,
+          "peak_allocated_bytes": 23855104,
+          "peak_reserved_bytes": 23855104,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 339357696,
+          "peak_commit_bytes": 558751744
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2250244096,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 6,
+          "reuses": 28,
+          "peak_allocated_bytes": 23855104,
+          "peak_reserved_bytes": 23855104,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 3,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "matmul_blocked_aligned",
+              "count": 1,
+              "total_ns": 1153072
+            },
+            {
+              "name": "matmul_blocked_sg8_aligned",
+              "count": 1,
+              "total_ns": 916145
+            },
+            {
+              "name": "sum_2d_dim0",
+              "count": 1,
+              "total_ns": 30260
+            }
+          ]
+        }
+      },
+      {
+        "case": "singleton-reduction",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shape": [
+            1,
+            192,
+            4096
+          ],
+          "dimension": 0
+        },
+        "samples_ms": [
+          0.24229998234659433,
+          0.21990001550875604,
+          0.22730001364834607,
+          0.2406999992672354,
+          0.23659999715164304,
+          0.23110001347959042,
+          0.23800000781193376
+        ],
+        "median_ms": 0.23659999715164304,
+        "mad_ms": 0.005499983672052622,
+        "host_call_samples_ms": [
+          0.011800002539530396,
+          0.009500014130026102,
+          0.009799987310543656,
+          0.009200011845678091,
+          0.00890000956133008,
+          0.008600007276982069,
+          0.009899988071992993
+        ],
+        "host_call_median_ms": 0.009500014130026102,
+        "iris_memory": {
+          "allocated_bytes": 3145728,
+          "cached_bytes": 3145728,
+          "reserved_bytes": 6291456,
+          "allocations": 2,
+          "reuses": 8,
+          "peak_allocated_bytes": 6291456,
+          "peak_reserved_bytes": 6291456,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 319700992,
+          "peak_commit_bytes": 539824128
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2284744704,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 2,
+          "reuses": 9,
+          "peak_allocated_bytes": 6291456,
+          "peak_reserved_bytes": 6291456,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 1,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "sum_singleton",
+              "count": 1,
+              "total_ns": 73385
+            }
+          ]
+        }
+      },
+      {
+        "case": "sdpa-backward",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shape": [
+            1,
+            12,
+            256,
+            64
+          ],
+          "causal": true,
+          "dtype": "torch.float32"
+        },
+        "samples_ms": [
+          2.6511999894864857,
+          2.6187000039499253,
+          2.6821999927051365,
+          2.692499983822927,
+          2.6729999808594584,
+          2.7879000117536634,
+          2.6972999912686646
+        ],
+        "median_ms": 2.6821999927051365,
+        "mad_ms": 0.015099998563528061,
+        "host_call_samples_ms": [
+          0.36109998472966254,
+          0.3119000175502151,
+          0.33320000511594117,
+          0.35519999801181257,
+          0.3387999895494431,
+          0.35360001493245363,
+          0.34279999090358615
+        ],
+        "host_call_median_ms": 0.34279999090358615,
+        "iris_memory": {
+          "allocated_bytes": 8650752,
+          "cached_bytes": 9833480,
+          "reserved_bytes": 18484232,
+          "allocations": 20,
+          "reuses": 60,
+          "peak_allocated_bytes": 15728640,
+          "peak_reserved_bytes": 18484232,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 335781888,
+          "peak_commit_bytes": 554254336
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2374815744,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 20,
+          "reuses": 67,
+          "peak_allocated_bytes": 15728640,
+          "peak_reserved_bytes": 18484232,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 7,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "matmul_tiled",
+              "count": 2,
+              "total_ns": 1475051
+            },
+            {
+              "name": "matmul_blocked_aligned",
+              "count": 1,
+              "total_ns": 195260
+            },
+            {
+              "name": "softmax_backward_lastdim",
+              "count": 1,
+              "total_ns": 172500
+            },
+            {
+              "name": "matmul_blocked_sg8_aligned",
+              "count": 1,
+              "total_ns": 158906
+            },
+            {
+              "name": "scale_tensor",
+              "count": 2,
+              "total_ns": 17863
+            }
+          ]
+        }
+      },
+      {
+        "case": "sdpa-amp-backward",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shape": [
+            1,
+            12,
+            256,
+            64
+          ],
+          "causal": true,
+          "dtype": "torch.float16"
+        },
+        "samples_ms": [
+          3.0041999998502433,
+          2.9368999821599573,
+          2.942299994174391,
+          2.903199987486005,
+          3.00459997379221,
+          2.9383999935816973,
+          2.826399984769523
+        ],
+        "median_ms": 2.9383999935816973,
+        "mad_ms": 0.035200006095692515,
+        "host_call_samples_ms": [
+          0.4132000030949712,
+          0.39919998380355537,
+          0.3978000022470951,
+          0.4047999973408878,
+          0.48160000005736947,
+          0.4628000024240464,
+          0.43629997526295483
+        ],
+        "host_call_median_ms": 0.4132000030949712,
+        "iris_memory": {
+          "allocated_bytes": 7864320,
+          "cached_bytes": 12979208,
+          "reserved_bytes": 20843528,
+          "allocations": 26,
+          "reuses": 104,
+          "peak_allocated_bytes": 15335424,
+          "peak_reserved_bytes": 20843528,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 338067456,
+          "peak_commit_bytes": 556613632
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2355908608,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 26,
+          "reuses": 116,
+          "peak_allocated_bytes": 15335424,
+          "peak_reserved_bytes": 20843528,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 12,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "matmul_tiled",
+              "count": 2,
+              "total_ns": 1481718
+            },
+            {
+              "name": "matmul_blocked_aligned",
+              "count": 1,
+              "total_ns": 201250
+            },
+            {
+              "name": "softmax_backward_lastdim",
+              "count": 1,
+              "total_ns": 183437
+            },
+            {
+              "name": "matmul_blocked_sg8_aligned",
+              "count": 1,
+              "total_ns": 144895
+            },
+            {
+              "name": "cast_f32_to_f16",
+              "count": 4,
+              "total_ns": 76926
+            },
+            {
+              "name": "scale_tensor",
+              "count": 2,
+              "total_ns": 16874
+            },
+            {
+              "name": "cast_f16_to_f32",
+              "count": 1,
+              "total_ns": 7760
+            }
+          ]
+        }
+      },
+      {
+        "case": "embedding-backward",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "indices": [
+            1,
+            256
+          ],
+          "weight": [
+            32000,
+            768
+          ]
+        },
+        "samples_ms": [
+          4.51890000840649,
+          4.638000013073906,
+          4.8507000028621405,
+          4.637300007743761,
+          4.674199997680262,
+          4.338700004154816,
+          4.414199996972457
+        ],
+        "median_ms": 4.637300007743761,
+        "mad_ms": 0.11839999933727086,
+        "host_call_samples_ms": [
+          0.24140000459738076,
+          0.31560001662001014,
+          0.8558999979868531,
+          0.5716999876312912,
+          0.3133999998681247,
+          0.26089997845701873,
+          0.2145000034943223
+        ],
+        "host_call_median_ms": 0.3133999998681247,
+        "iris_memory": {
+          "allocated_bytes": 99878912,
+          "cached_bytes": 98560004,
+          "reserved_bytes": 198438916,
+          "allocations": 7,
+          "reuses": 16,
+          "peak_allocated_bytes": 198438912,
+          "peak_reserved_bytes": 198438916,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 512978944,
+          "peak_commit_bytes": 732532736
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2170560512,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 7,
+          "reuses": 18,
+          "peak_allocated_bytes": 198438912,
+          "peak_reserved_bytes": 198438916,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 4,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "fill buffer",
+              "count": 2,
+              "total_ns": 3648072
+            },
+            {
+              "name": "embedding_gradient_indexed",
+              "count": 1,
+              "total_ns": 112395
+            },
+            {
+              "name": "embedding_bounds",
+              "count": 1,
+              "total_ns": 5572
+            }
+          ]
+        }
+      },
+      {
+        "case": "cast",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "elements": 16777216,
+          "bytes": 100663296,
+          "strides": [
+            1
+          ]
+        },
+        "samples_ms": [
+          4.056800011312589,
+          3.958499990403652,
+          3.9573000103700906,
+          3.9739999920129776,
+          4.04770000022836,
+          3.983399976277724,
+          3.9724000089336187
+        ],
+        "median_ms": 3.9739999920129776,
+        "mad_ms": 0.015500001609325409,
+        "host_call_samples_ms": [
+          0.020100007532164454,
+          0.025699991965666413,
+          0.014999997802078724,
+          0.012300006346777081,
+          0.010899995686486363,
+          0.0185999961104244,
+          0.015700003132224083
+        ],
+        "host_call_median_ms": 0.015700003132224083,
+        "iris_memory": {
+          "allocated_bytes": 67108864,
+          "cached_bytes": 33554432,
+          "reserved_bytes": 100663296,
+          "allocations": 2,
+          "reuses": 8,
+          "peak_allocated_bytes": 100663296,
+          "peak_reserved_bytes": 100663296,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 413982720,
+          "peak_commit_bytes": 634126336
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2274308096,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 2,
+          "reuses": 9,
+          "peak_allocated_bytes": 100663296,
+          "peak_reserved_bytes": 100663296,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 1,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "cast_f32_to_f16",
+              "count": 1,
+              "total_ns": 3638958
+            }
+          ]
+        }
+      },
+      {
+        "case": "cast-transpose",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "elements": 16777216,
+          "bytes": 100663296,
+          "strides": [
+            1,
+            4096
+          ]
+        },
+        "samples_ms": [
+          3.989799995906651,
+          4.074800002854317,
+          3.931999992346391,
+          3.911000007065013,
+          4.085799999302253,
+          3.9921999850776047,
+          3.919300012057647
+        ],
+        "median_ms": 3.989799995906651,
+        "mad_ms": 0.07049998384900391,
+        "host_call_samples_ms": [
+          0.0281000102404505,
+          0.012400007108226418,
+          0.024900014977902174,
+          0.018699996871873736,
+          0.013100012438371778,
+          0.013299984857439995,
+          0.018699996871873736
+        ],
+        "host_call_median_ms": 0.018699996871873736,
+        "iris_memory": {
+          "allocated_bytes": 67108864,
+          "cached_bytes": 33554432,
+          "reserved_bytes": 100663296,
+          "allocations": 2,
+          "reuses": 8,
+          "peak_allocated_bytes": 100663296,
+          "peak_reserved_bytes": 100663296,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 414732288,
+          "peak_commit_bytes": 634769408
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2267697152,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 2,
+          "reuses": 9,
+          "peak_allocated_bytes": 100663296,
+          "peak_reserved_bytes": 100663296,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 1,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "cast_f32_to_f16",
+              "count": 1,
+              "total_ns": 3580260
+            }
+          ]
+        }
+      },
+      {
+        "case": "pointwise-dense",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shape": [
+            4096,
+            4096
+          ],
+          "strides": [
+            1,
+            4096
+          ]
+        },
+        "samples_ms": [
+          7.7015999995637685,
+          7.702300004893914,
+          7.654899993212894,
+          7.748100004391745,
+          7.707200013101101,
+          7.673700019950047,
+          7.665499986615032
+        ],
+        "median_ms": 7.7015999995637685,
+        "mad_ms": 0.02789997961372137,
+        "host_call_samples_ms": [
+          0.031000003218650818,
+          0.02160001895390451,
+          0.021000014385208488,
+          0.014400022337213159,
+          0.020400009816512465,
+          0.020400009816512465,
+          0.015700003132224083
+        ],
+        "host_call_median_ms": 0.020400009816512465,
+        "iris_memory": {
+          "allocated_bytes": 134217728,
+          "cached_bytes": 0,
+          "reserved_bytes": 134217728,
+          "allocations": 2,
+          "reuses": 0,
+          "peak_allocated_bytes": 134217728,
+          "peak_reserved_bytes": 134217728,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 448274432,
+          "peak_commit_bytes": 668385280
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2232872960,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 2,
+          "reuses": 0,
+          "peak_allocated_bytes": 134217728,
+          "peak_reserved_bytes": 134217728,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 1,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "contiguous_elementwise_kernel",
+              "count": 1,
+              "total_ns": 7449687
+            }
+          ]
+        }
+      },
+      {
+        "case": "download",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "bytes": 134217728
+        },
+        "samples_ms": [
+          20.46980001614429,
+          20.492799987550825,
+          29.167600005166605,
+          31.570499995723367,
+          20.42960000107996,
+          38.62089998438023,
+          23.1768999947235
+        ],
+        "median_ms": 23.1768999947235,
+        "mad_ms": 2.747299993643537,
+        "host_call_samples_ms": [
+          20.450100011657923,
+          20.477499987464398,
+          29.148400004487485,
+          31.545200006803498,
+          20.414099999470636,
+          38.5997999983374,
+          23.13389998744242
+        ],
+        "host_call_median_ms": 23.13389998744242,
+        "iris_memory": {
+          "allocated_bytes": 134217728,
+          "cached_bytes": 0,
+          "reserved_bytes": 134217728,
+          "allocations": 1,
+          "reuses": 0,
+          "peak_allocated_bytes": 134217728,
+          "peak_reserved_bytes": 134217728,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 559329280,
+          "peak_commit_bytes": 813494272
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2127425536,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 1,
+          "reuses": 0,
+          "peak_allocated_bytes": 134217728,
+          "peak_reserved_bytes": 134217728,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 0,
+          "dropped": 0,
+          "commands": []
+        }
+      },
+      {
+        "case": "adamw-strided",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "shape": [
+            2048,
+            2048
+          ],
+          "strides": [
+            1,
+            2048
+          ]
+        },
+        "samples_ms": [
+          4.90999998874031,
+          4.819000023417175,
+          4.807199991773814,
+          4.863100009970367,
+          4.802399984328076,
+          4.825399984838441,
+          4.822399991098791
+        ],
+        "median_ms": 4.822399991098791,
+        "mad_ms": 0.015199999324977398,
+        "host_call_samples_ms": [
+          0.14779999037273228,
+          0.15050001093186438,
+          0.1154000055976212,
+          0.13050000416114926,
+          0.14600000577047467,
+          0.11510000331327319,
+          0.10350000229664147
+        ],
+        "host_call_median_ms": 0.13050000416114926,
+        "iris_memory": {
+          "allocated_bytes": 67108868,
+          "cached_bytes": 0,
+          "reserved_bytes": 67108868,
+          "allocations": 5,
+          "reuses": 0,
+          "peak_allocated_bytes": 67108868,
+          "peak_reserved_bytes": 67108868,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 382337024,
+          "peak_commit_bytes": 601886720
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2299740160,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 5,
+          "reuses": 0,
+          "peak_allocated_bytes": 67108868,
+          "peak_reserved_bytes": 67108868,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 2,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "fused_adam_fp32",
+              "count": 1,
+              "total_ns": 4279322
+            },
+            {
+              "name": "add_scalar_batch",
+              "count": 1,
+              "total_ns": 6197
+            }
+          ]
+        }
+      },
+      {
+        "case": "gpt-small-fp32",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "parameters": 2145984,
+          "width": 192,
+          "layers": 3,
+          "heads": 3,
+          "vocab": 4096,
+          "context": 128,
+          "batch": 1,
+          "accumulation": 1,
+          "amp": false,
+          "fused_adamw": false,
+          "tokens_per_step": 128
+        },
+        "training": {
+          "final_loss": 6.565255165100098,
+          "optimizer_updates": 9,
+          "live_iris_bytes": [
+            34336780,
+            34336780,
+            34336780,
+            34336780,
+            34336780,
+            34336780,
+            34336780
+          ]
+        },
+        "samples_ms": [
+          31.572600011713803,
+          30.782199988607317,
+          33.74319997965358,
+          35.334199987119064,
+          31.309599988162518,
+          29.80099999695085,
+          36.07589998864569
+        ],
+        "median_ms": 31.572600011713803,
+        "mad_ms": 1.771600014762953,
+        "host_call_samples_ms": [
+          11.625899991486222,
+          11.179599998285994,
+          13.948299980256706,
+          15.623199986293912,
+          12.034899991704151,
+          10.34470001468435,
+          16.523700003745034
+        ],
+        "host_call_median_ms": 12.034899991704151,
+        "iris_memory": {
+          "allocated_bytes": 34336776,
+          "cached_bytes": 24123536,
+          "reserved_bytes": 58460312,
+          "allocations": 244,
+          "reuses": 3460,
+          "peak_allocated_bytes": 42725392,
+          "peak_reserved_bytes": 58460312,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 406110208,
+          "peak_commit_bytes": 643821568
+        },
+        "fallbacks": {},
+        "tokens_per_second": 4054.148215620839,
+        "minimum_available_bytes": 2279636992,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 244,
+          "reuses": 3858,
+          "peak_allocated_bytes": 42725392,
+          "peak_reserved_bytes": 58460312,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 639,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "contiguous_elementwise_kernel",
+              "count": 211,
+              "total_ns": 4638547
+            },
+            {
+              "name": "matmul_blocked_aligned",
+              "count": 23,
+              "total_ns": 4602751
+            },
+            {
+              "name": "matmul_tiled",
+              "count": 33,
+              "total_ns": 3107954
+            },
+            {
+              "name": "strided_elementwise_inline",
+              "count": 30,
+              "total_ns": 1982225
+            },
+            {
+              "name": "scale_tensor",
+              "count": 86,
+              "total_ns": 1088350
+            },
+            {
+              "name": "add_tensor",
+              "count": 132,
+              "total_ns": 913342
+            },
+            {
+              "name": "ln_grad_affine_fast",
+              "count": 7,
+              "total_ns": 721091
+            },
+            {
+              "name": "multiply_tensor",
+              "count": 40,
+              "total_ns": 550924
+            },
+            {
+              "name": "matmul_blocked_sg8_aligned",
+              "count": 1,
+              "total_ns": 277395
+            },
+            {
+              "name": "sum_2d_dim0",
+              "count": 12,
+              "total_ns": 241869
+            },
+            {
+              "name": "softmax_backward_lastdim",
+              "count": 4,
+              "total_ns": 185414
+            },
+            {
+              "name": "tensor_where",
+              "count": 6,
+              "total_ns": 156196
+            }
+          ]
+        }
+      },
+      {
+        "case": "gpt-small-amp",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "parameters": 2145984,
+          "width": 192,
+          "layers": 3,
+          "heads": 3,
+          "vocab": 4096,
+          "context": 128,
+          "batch": 1,
+          "accumulation": 1,
+          "amp": true,
+          "fused_adamw": false,
+          "tokens_per_step": 128
+        },
+        "training": {
+          "final_loss": 6.5657758712768555,
+          "optimizer_updates": 9,
+          "live_iris_bytes": [
+            34336788,
+            34336788,
+            34336788,
+            34336788,
+            34336788,
+            34336788,
+            34336788
+          ]
+        },
+        "samples_ms": [
+          34.579800005303696,
+          43.45130000729114,
+          37.498599995160475,
+          37.22349999588914,
+          42.56690002512187,
+          34.75679998518899,
+          43.811699986690655
+        ],
+        "median_ms": 37.498599995160475,
+        "mad_ms": 2.9187999898567796,
+        "host_call_samples_ms": [
+          27.675899997120723,
+          36.174100008793175,
+          30.133599997498095,
+          30.210400000214577,
+          35.427499999059364,
+          27.821299998322502,
+          36.65929997805506
+        ],
+        "host_call_median_ms": 30.210400000214577,
+        "iris_memory": {
+          "allocated_bytes": 34336784,
+          "cached_bytes": 27821720,
+          "reserved_bytes": 62158504,
+          "allocations": 294,
+          "reuses": 4654,
+          "peak_allocated_bytes": 40819740,
+          "peak_reserved_bytes": 62158504,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 412057600,
+          "peak_commit_bytes": 649617408
+        },
+        "fallbacks": {},
+        "tokens_per_second": 3413.4607696425874,
+        "minimum_available_bytes": 2273935360,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 294,
+          "reuses": 5190,
+          "peak_allocated_bytes": 40819740,
+          "peak_reserved_bytes": 62158504,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 819,
+          "dropped": 0,
+          "commands": [
+            {
+              "name": "contiguous_elementwise_kernel",
+              "count": 224,
+              "total_ns": 5080310
+            },
+            {
+              "name": "matmul_blocked_aligned_half",
+              "count": 23,
+              "total_ns": 4229572
+            },
+            {
+              "name": "matmul_tiled_half",
+              "count": 15,
+              "total_ns": 2158639
+            },
+            {
+              "name": "strided_elementwise_inline",
+              "count": 6,
+              "total_ns": 1210831
+            },
+            {
+              "name": "matmul_tiled",
+              "count": 18,
+              "total_ns": 986972
+            },
+            {
+              "name": "add_tensor",
+              "count": 126,
+              "total_ns": 969006
+            },
+            {
+              "name": "scale_tensor",
+              "count": 86,
+              "total_ns": 934960
+            },
+            {
+              "name": "ln_grad_affine_fast",
+              "count": 7,
+              "total_ns": 831143
+            },
+            {
+              "name": "multiply_tensor",
+              "count": 42,
+              "total_ns": 644204
+            },
+            {
+              "name": "cast_f32_to_f16",
+              "count": 68,
+              "total_ns": 581322
+            },
+            {
+              "name": "amp_unscale",
+              "count": 40,
+              "total_ns": 556804
+            },
+            {
+              "name": "typed_copy_inline",
+              "count": 27,
+              "total_ns": 543581
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "training": {
+    "baseline": [
+      {
+        "case": "gpt-mid-fp32",
+        "version": "0.18.0",
+        "torch": "2.12.1+cpu",
+        "workload": {
+          "parameters": 13891584,
+          "width": 384,
+          "layers": 6,
+          "heads": 6,
+          "vocab": 8192,
+          "context": 256,
+          "batch": 1,
+          "accumulation": 4,
+          "amp": false,
+          "fused_adamw": false,
+          "tokens_per_step": 1024
+        },
+        "training": {
+          "final_loss": 1.8460636138916016,
+          "optimizer_updates": 9,
+          "live_iris_bytes": [
+            222273572,
+            222273572,
+            222273572,
+            222273572,
+            222273572,
+            222273572,
+            222273572
+          ]
+        },
+        "samples_ms": [
+          1118.8533999957144,
+          1130.8614000154193,
+          1092.6473999861628,
+          1078.289199998835,
+          1156.6481000045314,
+          1113.8024000101723,
+          1076.5259999898262
+        ],
+        "median_ms": 1113.8024000101723,
+        "mad_ms": 21.155000024009496,
+        "host_call_samples_ms": [
+          796.9726999872364,
+          833.6806000152137,
+          800.359999993816,
+          784.8115999950096,
+          836.0064000007696,
+          820.7666999951471,
+          782.5550000125077
+        ],
+        "host_call_median_ms": 800.359999993816,
+        "iris_memory": {
+          "allocated_bytes": 222273568,
+          "cached_bytes": 121327124,
+          "reserved_bytes": 343600692,
+          "allocations": 604,
+          "reuses": 13135,
+          "peak_allocated_bytes": 303210540,
+          "peak_reserved_bytes": 343600692,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 763310080,
+          "peak_commit_bytes": 1012846592
+        },
+        "fallbacks": {},
+        "tokens_per_second": 919.3731311681928,
+        "minimum_available_bytes": 1869119488,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 604,
+          "reuses": 13135,
+          "peak_allocated_bytes": 303210540,
+          "peak_reserved_bytes": 343600692,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-mid-amp",
+        "version": "0.18.0",
+        "torch": "2.12.1+cpu",
+        "workload": {
+          "parameters": 13891584,
+          "width": 384,
+          "layers": 6,
+          "heads": 6,
+          "vocab": 8192,
+          "context": 256,
+          "batch": 1,
+          "accumulation": 4,
+          "amp": true,
+          "fused_adamw": false,
+          "tokens_per_step": 1024
+        },
+        "training": {
+          "final_loss": 1.8461509943008423,
+          "optimizer_updates": 9,
+          "live_iris_bytes": [
+            222273580,
+            222273580,
+            222273580,
+            222273580,
+            222273580,
+            222273580,
+            222273580
+          ]
+        },
+        "samples_ms": [
+          1123.953000002075,
+          1127.9908000142314,
+          1218.0474000051618,
+          1128.453699988313,
+          1138.0213999946136,
+          1187.6791999966372,
+          1247.3077999893576
+        ],
+        "median_ms": 1138.0213999946136,
+        "mad_ms": 14.068399992538616,
+        "host_call_samples_ms": [
+          1073.0186000000685,
+          1077.5412000075448,
+          1154.4997000019066,
+          1074.962599988794,
+          1088.124500005506,
+          1130.948999983957,
+          1180.498899979284
+        ],
+        "host_call_median_ms": 1088.124500005506,
+        "iris_memory": {
+          "allocated_bytes": 222273576,
+          "cached_bytes": 132385308,
+          "reserved_bytes": 354658884,
+          "allocations": 685,
+          "reuses": 20400,
+          "peak_allocated_bytes": 298498616,
+          "peak_reserved_bytes": 354658884,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 778891264,
+          "peak_commit_bytes": 1028169728
+        },
+        "fallbacks": {},
+        "tokens_per_second": 899.8073322741091,
+        "minimum_available_bytes": 1810419712,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 685,
+          "reuses": 20400,
+          "peak_allocated_bytes": 298498616,
+          "peak_reserved_bytes": 354658884,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-mid-b4-amp",
+        "version": "0.18.0",
+        "torch": "2.12.1+cpu",
+        "workload": {
+          "parameters": 13891584,
+          "width": 384,
+          "layers": 6,
+          "heads": 6,
+          "vocab": 8192,
+          "context": 256,
+          "batch": 4,
+          "accumulation": 1,
+          "amp": true,
+          "fused_adamw": false,
+          "tokens_per_step": 1024
+        },
+        "skipped": "insufficient physical memory for gpt-mid-b4-amp at configured headroom",
+        "minimum_available_bytes": 1521299456,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 642,
+          "reuses": 460,
+          "peak_allocated_bytes": 277849652,
+          "peak_reserved_bytes": 380749888,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-base-fp32",
+        "version": "0.18.0",
+        "torch": "2.12.1+cpu",
+        "skipped": "insufficient physical memory for gpt-base-fp32 at configured headroom",
+        "minimum_available_bytes": 2344607744,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 0,
+          "reuses": 0,
+          "peak_allocated_bytes": 0,
+          "peak_reserved_bytes": 0,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-base-amp",
+        "version": "0.18.0",
+        "torch": "2.12.1+cpu",
+        "skipped": "insufficient physical memory for gpt-base-amp at configured headroom",
+        "minimum_available_bytes": 2350252032,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 0,
+          "reuses": 0,
+          "peak_allocated_bytes": 0,
+          "peak_reserved_bytes": 0,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-base-b4-amp",
+        "version": "0.18.0",
+        "torch": "2.12.1+cpu",
+        "skipped": "insufficient physical memory for gpt-base-b4-amp at configured headroom",
+        "minimum_available_bytes": 2347225088,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 0,
+          "reuses": 0,
+          "peak_allocated_bytes": 0,
+          "peak_reserved_bytes": 0,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-base-trace",
+        "version": "0.18.0",
+        "torch": "2.12.1+cpu",
+        "skipped": "insufficient physical memory for gpt-base-trace at configured headroom",
+        "minimum_available_bytes": 2381697024,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 0,
+          "reuses": 0,
+          "peak_allocated_bytes": 0,
+          "peak_reserved_bytes": 0,
+          "cache_reclaims": 0
+        }
+      }
+    ],
+    "candidate": [
+      {
+        "case": "gpt-mid-fp32",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "parameters": 13891584,
+          "width": 384,
+          "layers": 6,
+          "heads": 6,
+          "vocab": 8192,
+          "context": 256,
+          "batch": 1,
+          "accumulation": 4,
+          "amp": false,
+          "fused_adamw": false,
+          "tokens_per_step": 1024
+        },
+        "training": {
+          "final_loss": 1.846051812171936,
+          "optimizer_updates": 9,
+          "live_iris_bytes": [
+            222273572,
+            222273572,
+            222273572,
+            222273572,
+            222273572,
+            222273572,
+            222273572
+          ]
+        },
+        "samples_ms": [
+          428.75399999320507,
+          421.4071000169497,
+          413.3233000175096,
+          436.42760001239367,
+          429.9699000257533,
+          417.9370000201743,
+          418.3677999826614
+        ],
+        "median_ms": 421.4071000169497,
+        "mad_ms": 7.346899976255372,
+        "host_call_samples_ms": [
+          303.24529999052174,
+          295.5624000169337,
+          287.3189000238199,
+          309.3984000151977,
+          303.8165000034496,
+          291.3665000232868,
+          293.13989999354817
+        ],
+        "host_call_median_ms": 295.5624000169337,
+        "iris_memory": {
+          "allocated_bytes": 222273568,
+          "cached_bytes": 130604564,
+          "reserved_bytes": 352878132,
+          "allocations": 632,
+          "reuses": 16203,
+          "peak_allocated_bytes": 308547628,
+          "peak_reserved_bytes": 356548148,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 788979712,
+          "peak_commit_bytes": 1038209024
+        },
+        "fallbacks": {},
+        "tokens_per_second": 2429.9543124897823,
+        "minimum_available_bytes": 1821818880,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 657,
+          "reuses": 18023,
+          "peak_allocated_bytes": 308547628,
+          "peak_reserved_bytes": 356548148,
+          "cache_reclaims": 0
+        },
+        "opencl_profile": {
+          "recorded": 2048,
+          "dropped": 485,
+          "commands": [
+            {
+              "name": "matmul_blocked_aligned",
+              "count": 144,
+              "total_ns": 76175876
+            },
+            {
+              "name": "matmul_blocked_sg8_aligned",
+              "count": 228,
+              "total_ns": 76046559
+            },
+            {
+              "name": "strided_elementwise_inline",
+              "count": 228,
+              "total_ns": 59999379
+            },
+            {
+              "name": "contiguous_elementwise_kernel",
+              "count": 240,
+              "total_ns": 28816925
+            },
+            {
+              "name": "matmul_tiled",
+              "count": 72,
+              "total_ns": 27546215
+            },
+            {
+              "name": "add_tensor",
+              "count": 416,
+              "total_ns": 15450956
+            },
+            {
+              "name": "ln_grad_affine_fast",
+              "count": 52,
+              "total_ns": 10109717
+            },
+            {
+              "name": "softmax_backward_lastdim",
+              "count": 28,
+              "total_ns": 8372435
+            },
+            {
+              "name": "tensor_where",
+              "count": 48,
+              "total_ns": 6841074
+            },
+            {
+              "name": "sum_2d_dim0",
+              "count": 100,
+              "total_ns": 4959589
+            },
+            {
+              "name": "softmax_lastdim_vec4",
+              "count": 4,
+              "total_ns": 4406197
+            },
+            {
+              "name": "scale_tensor",
+              "count": 112,
+              "total_ns": 4250315
+            }
+          ]
+        }
+      },
+      {
+        "case": "gpt-mid-amp",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "parameters": 13891584,
+          "width": 384,
+          "layers": 6,
+          "heads": 6,
+          "vocab": 8192,
+          "context": 256,
+          "batch": 1,
+          "accumulation": 4,
+          "amp": true,
+          "fused_adamw": false,
+          "tokens_per_step": 1024
+        },
+        "skipped": "insufficient physical memory for gpt-mid-amp at configured headroom",
+        "iris_memory": {
+          "allocated_bytes": 222273576,
+          "cached_bytes": 44407324,
+          "reserved_bytes": 266680900,
+          "allocations": 1257,
+          "reuses": 4721,
+          "peak_allocated_bytes": 311437880,
+          "peak_reserved_bytes": 361118276,
+          "cache_reclaims": 2
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 1000341504,
+          "peak_commit_bytes": 1249746944
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 1607819264,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 1257,
+          "reuses": 4721,
+          "peak_allocated_bytes": 311437880,
+          "peak_reserved_bytes": 361118276,
+          "cache_reclaims": 2
+        }
+      },
+      {
+        "case": "gpt-mid-b4-amp",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "workload": {
+          "parameters": 13891584,
+          "width": 384,
+          "layers": 6,
+          "heads": 6,
+          "vocab": 8192,
+          "context": 256,
+          "batch": 4,
+          "accumulation": 1,
+          "amp": true,
+          "fused_adamw": false,
+          "tokens_per_step": 1024
+        },
+        "skipped": "insufficient physical memory for gpt-mid-b4-amp at configured headroom",
+        "iris_memory": {
+          "allocated_bytes": 222273576,
+          "cached_bytes": 134188568,
+          "reserved_bytes": 356462144,
+          "allocations": 642,
+          "reuses": 461,
+          "peak_allocated_bytes": 277849652,
+          "peak_reserved_bytes": 380815424,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 1071427584,
+          "peak_commit_bytes": 1321259008
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 1519427584,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 642,
+          "reuses": 461,
+          "peak_allocated_bytes": 277849652,
+          "peak_reserved_bytes": 380815424,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-base-fp32",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "skipped": "insufficient physical memory for gpt-base-fp32 at configured headroom",
+        "iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 0,
+          "reuses": 0,
+          "peak_allocated_bytes": 0,
+          "peak_reserved_bytes": 0,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 290885632,
+          "peak_commit_bytes": 511569920
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2298425344,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 0,
+          "reuses": 0,
+          "peak_allocated_bytes": 0,
+          "peak_reserved_bytes": 0,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-base-amp",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "skipped": "insufficient physical memory for gpt-base-amp at configured headroom",
+        "iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 0,
+          "reuses": 0,
+          "peak_allocated_bytes": 0,
+          "peak_reserved_bytes": 0,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 290631680,
+          "peak_commit_bytes": 511045632
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2322395136,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 0,
+          "reuses": 0,
+          "peak_allocated_bytes": 0,
+          "peak_reserved_bytes": 0,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-base-b4-amp",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "skipped": "insufficient physical memory for gpt-base-b4-amp at configured headroom",
+        "iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 0,
+          "reuses": 0,
+          "peak_allocated_bytes": 0,
+          "peak_reserved_bytes": 0,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 290824192,
+          "peak_commit_bytes": 511471616
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2318860288,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 0,
+          "reuses": 0,
+          "peak_allocated_bytes": 0,
+          "peak_reserved_bytes": 0,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-base-trace",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 2,
+        "repeats": 7,
+        "min_available_mib": 1536,
+        "skipped": "insufficient physical memory for gpt-base-trace at configured headroom",
+        "iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 0,
+          "reuses": 0,
+          "peak_allocated_bytes": 0,
+          "peak_reserved_bytes": 0,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 291082240,
+          "peak_commit_bytes": 511811584
+        },
+        "fallbacks": {},
+        "minimum_available_bytes": 2306613248,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 0,
+          "reuses": 0,
+          "peak_allocated_bytes": 0,
+          "peak_reserved_bytes": 0,
+          "cache_reclaims": 0
+        }
+      }
+    ],
+    "candidate_stability": [
+      {
+        "case": "gpt-small-fused-fp32",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 3,
+        "repeats": 40,
+        "min_available_mib": 1536,
+        "workload": {
+          "parameters": 2145984,
+          "width": 192,
+          "layers": 3,
+          "heads": 3,
+          "vocab": 4096,
+          "context": 128,
+          "batch": 1,
+          "accumulation": 1,
+          "amp": false,
+          "fused_adamw": true,
+          "tokens_per_step": 128
+        },
+        "training": {
+          "final_loss": 3.1025843620300293,
+          "optimizer_updates": 43,
+          "live_iris_bytes": [
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940,
+            34336940
+          ]
+        },
+        "samples_ms": [
+          25.63170000212267,
+          28.135100001236424,
+          26.531700015766546,
+          24.511099996743724,
+          30.231500015361235,
+          21.383100014645606,
+          21.737700008088723,
+          21.67149999877438,
+          21.405500010587275,
+          26.781799999298528,
+          21.53500000713393,
+          21.784400014439598,
+          21.34999999543652,
+          24.179400003049523,
+          21.675600000889972,
+          24.189199990360066,
+          23.577300016768277,
+          21.528700017370284,
+          27.50910000759177,
+          21.616999991238117,
+          23.373399977572262,
+          27.147200016770512,
+          23.99770001647994,
+          27.27639998192899,
+          21.63299999665469,
+          21.736099995905533,
+          21.79600001545623,
+          21.843999973498285,
+          21.505200013052672,
+          21.675300027709454,
+          21.897099999478087,
+          22.158000007038936,
+          21.891399985179305,
+          21.843700000317767,
+          21.830699988640845,
+          21.762599993962795,
+          21.600700012641028,
+          21.897400001762435,
+          21.678300021449104,
+          21.55750000383705
+        ],
+        "median_ms": 21.837199994479306,
+        "mad_ms": 0.3053499822271988,
+        "host_call_samples_ms": [
+          10.42299999971874,
+          12.925999995786697,
+          11.179900000570342,
+          9.018000011565164,
+          14.940900000510737,
+          6.36650001979433,
+          6.551099999342114,
+          6.479599978774786,
+          6.365100009134039,
+          11.762800015276298,
+          6.403200008207932,
+          6.656300014583394,
+          6.32789998780936,
+          9.015999996336177,
+          6.515400018543005,
+          9.115499997278675,
+          8.26289999531582,
+          6.426300009479746,
+          12.216000002808869,
+          6.501900003058836,
+          7.905099977506325,
+          12.07520000752993,
+          8.821000024909154,
+          12.076999992132187,
+          6.49079997674562,
+          6.462399993324652,
+          6.530500017106533,
+          6.519499991554767,
+          6.522900017444044,
+          6.3455000054091215,
+          6.5252999775111675,
+          6.8558000202756375,
+          6.647800008067861,
+          6.709200009936467,
+          6.709199980832636,
+          6.551900005433708,
+          6.482299999333918,
+          6.475699978182092,
+          6.419700017431751,
+          6.392600014805794
+        ],
+        "host_call_median_ms": 6.551500002387911,
+        "iris_memory": {
+          "allocated_bytes": 34336936,
+          "cached_bytes": 21751184,
+          "reserved_bytes": 56088120,
+          "allocations": 271,
+          "reuses": 8405,
+          "peak_allocated_bytes": 42725552,
+          "peak_reserved_bytes": 56088120,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 405852160,
+          "peak_commit_bytes": 643702784
+        },
+        "fallbacks": {},
+        "tokens_per_second": 5861.557343998308,
+        "minimum_available_bytes": 2195939328,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 271,
+          "reuses": 8405,
+          "peak_allocated_bytes": 42725552,
+          "peak_reserved_bytes": 56088120,
+          "cache_reclaims": 0
+        }
+      },
+      {
+        "case": "gpt-small-fused-amp",
+        "version": "0.18.1",
+        "python": "3.12.9",
+        "torch": "2.12.1+cpu",
+        "warmup": 3,
+        "repeats": 40,
+        "min_available_mib": 1536,
+        "workload": {
+          "parameters": 2145984,
+          "width": 192,
+          "layers": 3,
+          "heads": 3,
+          "vocab": 4096,
+          "context": 128,
+          "batch": 1,
+          "accumulation": 1,
+          "amp": true,
+          "fused_adamw": true,
+          "tokens_per_step": 128
+        },
+        "training": {
+          "final_loss": 3.094143867492676,
+          "optimizer_updates": 43,
+          "live_iris_bytes": [
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948,
+            34336948
+          ]
+        },
+        "samples_ms": [
+          37.85649998462759,
+          33.2322999893222,
+          33.97129999939352,
+          39.9160000088159,
+          31.617900007404387,
+          31.542999990051612,
+          27.94759999960661,
+          30.56710000964813,
+          31.30919998511672,
+          31.53009997913614,
+          32.16559998691082,
+          34.86100002191961,
+          28.404499986208975,
+          39.24630000256002,
+          33.14200000022538,
+          32.0161999843549,
+          37.00280000339262,
+          31.61880001425743,
+          28.65860000019893,
+          31.51359999901615,
+          30.443299998296425,
+          32.900000020163134,
+          38.52440000628121,
+          31.77000000141561,
+          31.88419999787584,
+          31.56549998675473,
+          30.348799977218732,
+          31.302499992307276,
+          36.21759999077767,
+          29.997000005096197,
+          31.323500006692484,
+          35.17290001036599,
+          30.290800001239404,
+          33.52169998106547,
+          34.29630000027828,
+          32.30160000384785,
+          31.331000005593523,
+          31.212700007017702,
+          28.24680000776425,
+          29.238299990538508
+        ],
+        "median_ms": 31.61835001083091,
+        "mad_ms": 1.3046000094618648,
+        "host_call_samples_ms": [
+          20.255699986591935,
+          15.51979998475872,
+          15.274900011718273,
+          22.11000001989305,
+          13.574900018284097,
+          13.715799985220656,
+          9.54450000426732,
+          12.701300001936033,
+          13.253599987365305,
+          13.176099979318678,
+          14.188100001774728,
+          16.8472999939695,
+          10.2171000035014,
+          21.30860000033863,
+          15.376800001831725,
+          13.73899998725392,
+          18.78390001365915,
+          14.397899998584762,
+          10.870900005102158,
+          13.783200003672391,
+          13.376300019444898,
+          14.382400026079267,
+          20.026400015922263,
+          14.022799994563684,
+          13.428300007944927,
+          13.533599994843826,
+          12.599999987287447,
+          12.909100012620911,
+          18.086900003254414,
+          12.76860001962632,
+          13.154800020856783,
+          17.04860001336783,
+          12.429800000973046,
+          15.260699990903959,
+          16.52410000679083,
+          13.768100005108863,
+          13.420200004475191,
+          13.438800000585616,
+          10.615000006509945,
+          12.1993999928236
+        ],
+        "host_call_median_ms": 13.727399986237288,
+        "iris_memory": {
+          "allocated_bytes": 34336944,
+          "cached_bytes": 22451096,
+          "reserved_bytes": 56788040,
+          "allocations": 321,
+          "reuses": 16097,
+          "peak_allocated_bytes": 40819900,
+          "peak_reserved_bytes": 56788040,
+          "cache_reclaims": 0
+        },
+        "process_memory": {
+          "peak_working_set_bytes": 409473024,
+          "peak_commit_bytes": 646942720
+        },
+        "fallbacks": {},
+        "tokens_per_second": 4048.2820879695946,
+        "minimum_available_bytes": 2183630848,
+        "post_cleanup_iris_memory": {
+          "allocated_bytes": 0,
+          "cached_bytes": 0,
+          "reserved_bytes": 0,
+          "allocations": 321,
+          "reuses": 16097,
+          "peak_allocated_bytes": 40819900,
+          "peak_reserved_bytes": 56788040,
+          "cache_reclaims": 0
+        }
+      }
+    ]
+  },
+  "follow_up": {
+    "a": {
+      "0.18.0": [
+        {
+          "case": "mm-small",
+          "version": "0.18.0",
+          "python": "3.12.9",
+          "torch": "2.12.1+cpu",
+          "warmup": 4,
+          "repeats": 15,
+          "min_available_mib": 1536,
+          "workload": {
+            "shapes": [
+              [
+                128,
+                128
+              ],
+              [
+                128,
+                128
+              ]
+            ],
+            "strides": [
+              [
+                128,
+                1
+              ],
+              [
+                128,
+                1
+              ]
+            ],
+            "flops": 4194304,
+            "dtype": "torch.float32"
+          },
+          "samples_ms": [
+            0.18500001169741154,
+            0.1871999993454665,
+            0.18289999570697546,
+            0.18760000239126384,
+            0.18629999249242246,
+            0.17749998369254172,
+            0.1669999910518527,
+            0.1230000052601099,
+            0.1703999878372997,
+            0.1610000035725534,
+            0.1747000205796212,
+            0.1703999878372997,
+            0.18649999401532114,
+            0.18450000789016485,
+            0.16570001025684178
+          ],
+          "median_ms": 0.17749998369254172,
+          "mad_ms": 0.008800008799880743,
+          "host_call_samples_ms": [
+            0.017300015315413475,
+            0.017900019884109497,
+            0.016600009985268116,
+            0.016200006939470768,
+            0.016499980119988322,
+            0.015300000086426735,
+            0.018099992303177714,
+            0.016700010746717453,
+            0.016200006939470768,
+            0.01580000389367342,
+            0.016200006939470768,
+            0.017200014553964138,
+            0.016000005416572094,
+            0.0171000137925148,
+            0.01580000389367342
+          ],
+          "host_call_median_ms": 0.016499980119988322,
+          "iris_memory": {
+            "allocated_bytes": 131072,
+            "cached_bytes": 65536,
+            "reserved_bytes": 196608,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 196608,
+            "peak_reserved_bytes": 196608,
+            "cache_reclaims": 0
+          },
+          "process_memory": {
+            "peak_working_set_bytes": 313368576,
+            "peak_commit_bytes": 535085056
+          },
+          "fallbacks": {},
+          "minimum_available_bytes": 2373095424,
+          "post_cleanup_iris_memory": {
+            "allocated_bytes": 0,
+            "cached_bytes": 0,
+            "reserved_bytes": 0,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 196608,
+            "peak_reserved_bytes": 196608,
+            "cache_reclaims": 0
+          }
+        },
+        {
+          "case": "download",
+          "version": "0.18.0",
+          "python": "3.12.9",
+          "torch": "2.12.1+cpu",
+          "warmup": 4,
+          "repeats": 15,
+          "min_available_mib": 1536,
+          "workload": {
+            "bytes": 134217728
+          },
+          "samples_ms": [
+            20.51860000938177,
+            23.018800013232976,
+            30.23199999006465,
+            28.308400011155754,
+            41.80080001242459,
+            12.853399995947257,
+            10.953400022117421,
+            10.054799990030006,
+            19.580399995902553,
+            10.197099996730685,
+            11.80099998600781,
+            10.19339999766089,
+            10.175000003073364,
+            10.124299995368347,
+            10.08519998867996
+          ],
+          "median_ms": 11.80099998600781,
+          "mad_ms": 1.7157999973278493,
+          "host_call_samples_ms": [
+            20.50119999330491,
+            22.995100007392466,
+            30.200299981515855,
+            28.292400005739182,
+            41.737599996849895,
+            12.835300003644079,
+            10.93870002659969,
+            10.041699977591634,
+            19.550299999536946,
+            10.185799997998402,
+            11.779899999964982,
+            10.178800002904609,
+            10.161400015931576,
+            10.112499992828816,
+            10.07200000458397
+          ],
+          "host_call_median_ms": 11.779899999964982,
+          "iris_memory": {
+            "allocated_bytes": 134217728,
+            "cached_bytes": 0,
+            "reserved_bytes": 134217728,
+            "allocations": 1,
+            "reuses": 0,
+            "peak_allocated_bytes": 134217728,
+            "peak_reserved_bytes": 134217728,
+            "cache_reclaims": 0
+          },
+          "process_memory": {
+            "peak_working_set_bytes": 559988736,
+            "peak_commit_bytes": 814174208
+          },
+          "fallbacks": {},
+          "minimum_available_bytes": 2130706432,
+          "post_cleanup_iris_memory": {
+            "allocated_bytes": 0,
+            "cached_bytes": 0,
+            "reserved_bytes": 0,
+            "allocations": 1,
+            "reuses": 0,
+            "peak_allocated_bytes": 134217728,
+            "peak_reserved_bytes": 134217728,
+            "cache_reclaims": 0
+          }
+        },
+        {
+          "case": "mm-fp16",
+          "version": "0.18.0",
+          "python": "3.12.9",
+          "torch": "2.12.1+cpu",
+          "warmup": 4,
+          "repeats": 15,
+          "min_available_mib": 1536,
+          "workload": {
+            "shapes": [
+              [
+                2048,
+                2048
+              ],
+              [
+                2048,
+                2048
+              ]
+            ],
+            "strides": [
+              [
+                2048,
+                1
+              ],
+              [
+                2048,
+                1
+              ]
+            ],
+            "flops": 17179869184,
+            "dtype": "torch.float16"
+          },
+          "samples_ms": [
+            15.914600022369996,
+            15.446600009454414,
+            15.877700003329664,
+            14.834600005997345,
+            15.113700006622821,
+            15.115200018044561,
+            14.773700007935986,
+            15.126000012969598,
+            15.026000008219853,
+            14.753000024938956,
+            14.961800014134496,
+            15.314100019168109,
+            14.83379999990575,
+            14.929900004062802,
+            14.828399987891316
+          ],
+          "median_ms": 15.026000008219853,
+          "mad_ms": 0.1922000083141029,
+          "host_call_samples_ms": [
+            0.09880002471618354,
+            0.07830001413822174,
+            0.11249998351559043,
+            0.0974999857135117,
+            0.07069998537190259,
+            0.10199999087490141,
+            0.03029999788850546,
+            0.076299998909235,
+            0.04270000499673188,
+            0.0714000198058784,
+            0.029600021662190557,
+            0.046200002543628216,
+            0.02750000567175448,
+            0.06049999501556158,
+            0.06389999180100858
+          ],
+          "host_call_median_ms": 0.07069998537190259,
+          "iris_memory": {
+            "allocated_bytes": 16777216,
+            "cached_bytes": 8388608,
+            "reserved_bytes": 25165824,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 25165824,
+            "peak_reserved_bytes": 25165824,
+            "cache_reclaims": 0
+          },
+          "process_memory": {
+            "peak_working_set_bytes": 338698240,
+            "peak_commit_bytes": 558927872
+          },
+          "fallbacks": {},
+          "minimum_available_bytes": 2351702016,
+          "post_cleanup_iris_memory": {
+            "allocated_bytes": 0,
+            "cached_bytes": 0,
+            "reserved_bytes": 0,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 25165824,
+            "peak_reserved_bytes": 25165824,
+            "cache_reclaims": 0
+          }
+        }
+      ],
+      "0.18.1": [
+        {
+          "case": "mm-small",
+          "version": "0.18.1",
+          "python": "3.12.9",
+          "torch": "2.12.1+cpu",
+          "warmup": 4,
+          "repeats": 15,
+          "min_available_mib": 1536,
+          "workload": {
+            "shapes": [
+              [
+                128,
+                128
+              ],
+              [
+                128,
+                128
+              ]
+            ],
+            "strides": [
+              [
+                128,
+                1
+              ],
+              [
+                128,
+                1
+              ]
+            ],
+            "flops": 4194304,
+            "dtype": "torch.float32"
+          },
+          "samples_ms": [
+            0.19160000374540687,
+            0.22509999689646065,
+            0.1824999926611781,
+            0.1944000250659883,
+            0.17820001812651753,
+            0.1829999964684248,
+            0.17789998673833907,
+            0.19530000281520188,
+            0.1823000202421099,
+            0.18619999173097312,
+            0.1866999955382198,
+            0.18670002464205027,
+            0.1880000054370612,
+            0.16399999731220305,
+            0.16060000052675605
+          ],
+          "median_ms": 0.18619999173097312,
+          "mad_ms": 0.005400012014433742,
+          "host_call_samples_ms": [
+            0.01170000177808106,
+            0.011600001016631722,
+            0.011800002539530396,
+            0.012500007869675756,
+            0.01200000406242907,
+            0.01170000177808106,
+            0.012200005585327744,
+            0.015300000086426735,
+            0.03260001540184021,
+            0.028399983420968056,
+            0.029499991796910763,
+            0.015099998563528061,
+            0.028999987989664078,
+            0.030099996365606785,
+            0.02859998494386673
+          ],
+          "host_call_median_ms": 0.015099998563528061,
+          "iris_memory": {
+            "allocated_bytes": 131072,
+            "cached_bytes": 65536,
+            "reserved_bytes": 196608,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 196608,
+            "peak_reserved_bytes": 196608,
+            "cache_reclaims": 0
+          },
+          "process_memory": {
+            "peak_working_set_bytes": 313765888,
+            "peak_commit_bytes": 535027712
+          },
+          "fallbacks": {},
+          "minimum_available_bytes": 2378072064,
+          "post_cleanup_iris_memory": {
+            "allocated_bytes": 0,
+            "cached_bytes": 0,
+            "reserved_bytes": 0,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 196608,
+            "peak_reserved_bytes": 196608,
+            "cache_reclaims": 0
+          }
+        },
+        {
+          "case": "download",
+          "version": "0.18.1",
+          "python": "3.12.9",
+          "torch": "2.12.1+cpu",
+          "warmup": 4,
+          "repeats": 15,
+          "min_available_mib": 1536,
+          "workload": {
+            "bytes": 134217728
+          },
+          "samples_ms": [
+            36.7973999818787,
+            39.02669998933561,
+            20.330100000137463,
+            27.99489998142235,
+            29.80249997926876,
+            15.785299998242408,
+            19.03290001791902,
+            11.820399988209829,
+            10.185400024056435,
+            10.275100008584559,
+            10.120000020833686,
+            10.751699999673292,
+            10.2513000019826,
+            10.1577999885194,
+            10.138099984033033
+          ],
+          "median_ms": 11.820399988209829,
+          "mad_ms": 1.7003999673761427,
+          "host_call_samples_ms": [
+            36.76409999025054,
+            38.99130001082085,
+            20.31449999776669,
+            27.975000004516914,
+            29.78329997858964,
+            15.747199999168515,
+            18.99740000953898,
+            11.807500006398186,
+            10.169400018639863,
+            10.25849999859929,
+            10.106900008395314,
+            10.735999996541068,
+            10.233999986667186,
+            10.144200001377612,
+            10.123299987753853
+          ],
+          "host_call_median_ms": 11.807500006398186,
+          "iris_memory": {
+            "allocated_bytes": 134217728,
+            "cached_bytes": 0,
+            "reserved_bytes": 134217728,
+            "allocations": 1,
+            "reuses": 0,
+            "peak_allocated_bytes": 134217728,
+            "peak_reserved_bytes": 134217728,
+            "cache_reclaims": 0
+          },
+          "process_memory": {
+            "peak_working_set_bytes": 560574464,
+            "peak_commit_bytes": 814776320
+          },
+          "fallbacks": {},
+          "minimum_available_bytes": 2130284544,
+          "post_cleanup_iris_memory": {
+            "allocated_bytes": 0,
+            "cached_bytes": 0,
+            "reserved_bytes": 0,
+            "allocations": 1,
+            "reuses": 0,
+            "peak_allocated_bytes": 134217728,
+            "peak_reserved_bytes": 134217728,
+            "cache_reclaims": 0
+          }
+        },
+        {
+          "case": "mm-fp16",
+          "version": "0.18.1",
+          "python": "3.12.9",
+          "torch": "2.12.1+cpu",
+          "warmup": 4,
+          "repeats": 15,
+          "min_available_mib": 1536,
+          "workload": {
+            "shapes": [
+              [
+                2048,
+                2048
+              ],
+              [
+                2048,
+                2048
+              ]
+            ],
+            "strides": [
+              [
+                2048,
+                1
+              ],
+              [
+                2048,
+                1
+              ]
+            ],
+            "flops": 17179869184,
+            "dtype": "torch.float16"
+          },
+          "samples_ms": [
+            14.767000015126541,
+            15.112599998246878,
+            14.967499999329448,
+            14.54490001196973,
+            15.274600009433925,
+            14.447899971855804,
+            15.017000027000904,
+            15.482300019357353,
+            14.765500003704801,
+            15.170400001807138,
+            15.085399994859472,
+            15.304700005799532,
+            14.83820000430569,
+            15.023199986899272,
+            14.90340000600554
+          ],
+          "median_ms": 15.017000027000904,
+          "mad_ms": 0.17880002269521356,
+          "host_call_samples_ms": [
+            0.03960001049563289,
+            0.1306000049225986,
+            0.05600001895800233,
+            0.03950000973418355,
+            0.07620002725161612,
+            0.05299999611452222,
+            0.037500023609027267,
+            0.12549999519251287,
+            0.06849999772384763,
+            0.10139998630620539,
+            0.12989999959245324,
+            0.07909999112598598,
+            0.07730000652372837,
+            0.07660000119358301,
+            0.09300000965595245
+          ],
+          "host_call_median_ms": 0.07660000119358301,
+          "iris_memory": {
+            "allocated_bytes": 16777216,
+            "cached_bytes": 8388608,
+            "reserved_bytes": 25165824,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 25165824,
+            "peak_reserved_bytes": 25165824,
+            "cache_reclaims": 0
+          },
+          "process_memory": {
+            "peak_working_set_bytes": 339468288,
+            "peak_commit_bytes": 559362048
+          },
+          "fallbacks": {},
+          "minimum_available_bytes": 2342662144,
+          "post_cleanup_iris_memory": {
+            "allocated_bytes": 0,
+            "cached_bytes": 0,
+            "reserved_bytes": 0,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 25165824,
+            "peak_reserved_bytes": 25165824,
+            "cache_reclaims": 0
+          }
+        }
+      ]
+    },
+    "b": {
+      "0.18.0": [
+        {
+          "case": "mm-small",
+          "version": "0.18.0",
+          "python": "3.12.9",
+          "torch": "2.12.1+cpu",
+          "warmup": 4,
+          "repeats": 15,
+          "min_available_mib": 1536,
+          "workload": {
+            "shapes": [
+              [
+                128,
+                128
+              ],
+              [
+                128,
+                128
+              ]
+            ],
+            "strides": [
+              [
+                128,
+                1
+              ],
+              [
+                128,
+                1
+              ]
+            ],
+            "flops": 4194304,
+            "dtype": "torch.float32"
+          },
+          "samples_ms": [
+            0.19839999731630087,
+            0.2007999864872545,
+            0.18000000272877514,
+            0.18629999249242246,
+            0.18020000425167382,
+            0.19640001119114459,
+            0.19269998301751912,
+            0.20909999147988856,
+            0.16599998343735933,
+            0.17579999985173345,
+            0.18579998868517578,
+            0.18339999951422215,
+            0.18500001169741154,
+            0.19760002032853663,
+            0.18759997328743339
+          ],
+          "median_ms": 0.18629999249242246,
+          "mad_ms": 0.006399990525096655,
+          "host_call_samples_ms": [
+            0.010400020983070135,
+            0.010299991117790341,
+            0.012300006346777081,
+            0.011199997970834374,
+            0.011299998732283711,
+            0.011099997209385037,
+            0.011299998732283711,
+            0.011399999493733048,
+            0.011399999493733048,
+            0.010899995686486363,
+            0.011099997209385037,
+            0.01069999416358769,
+            0.0109999964479357,
+            0.011500000255182385,
+            0.00969998654909432
+          ],
+          "host_call_median_ms": 0.011099997209385037,
+          "iris_memory": {
+            "allocated_bytes": 131072,
+            "cached_bytes": 65536,
+            "reserved_bytes": 196608,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 196608,
+            "peak_reserved_bytes": 196608,
+            "cache_reclaims": 0
+          },
+          "process_memory": {
+            "peak_working_set_bytes": 314130432,
+            "peak_commit_bytes": 535384064
+          },
+          "fallbacks": {},
+          "minimum_available_bytes": 2373550080,
+          "post_cleanup_iris_memory": {
+            "allocated_bytes": 0,
+            "cached_bytes": 0,
+            "reserved_bytes": 0,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 196608,
+            "peak_reserved_bytes": 196608,
+            "cache_reclaims": 0
+          }
+        },
+        {
+          "case": "download",
+          "version": "0.18.0",
+          "python": "3.12.9",
+          "torch": "2.12.1+cpu",
+          "warmup": 4,
+          "repeats": 15,
+          "min_available_mib": 1536,
+          "workload": {
+            "bytes": 134217728
+          },
+          "samples_ms": [
+            27.284500014502555,
+            37.91899999487214,
+            39.50970000005327,
+            30.914300004951656,
+            29.68840001267381,
+            10.31360001070425,
+            10.1859999995213,
+            10.04390002344735,
+            10.113199998158962,
+            10.237699985736981,
+            10.226699989289045,
+            10.220900003332645,
+            10.088000010000542,
+            18.834599992260337,
+            10.538300004554912
+          ],
+          "median_ms": 10.31360001070425,
+          "mad_ms": 0.22560000070370734,
+          "host_call_samples_ms": [
+            27.26460000849329,
+            37.888499995460734,
+            39.48510001646355,
+            30.874300020514056,
+            29.669899988221005,
+            10.29410000774078,
+            10.171400004765019,
+            10.032200021669269,
+            10.100599989527836,
+            10.2230999909807,
+            10.207699990132824,
+            10.20540000172332,
+            10.066199989523739,
+            18.813999980920926,
+            10.52540002274327
+          ],
+          "host_call_median_ms": 10.29410000774078,
+          "iris_memory": {
+            "allocated_bytes": 134217728,
+            "cached_bytes": 0,
+            "reserved_bytes": 134217728,
+            "allocations": 1,
+            "reuses": 0,
+            "peak_allocated_bytes": 134217728,
+            "peak_reserved_bytes": 134217728,
+            "cache_reclaims": 0
+          },
+          "process_memory": {
+            "peak_working_set_bytes": 559460352,
+            "peak_commit_bytes": 813862912
+          },
+          "fallbacks": {},
+          "minimum_available_bytes": 2124701696,
+          "post_cleanup_iris_memory": {
+            "allocated_bytes": 0,
+            "cached_bytes": 0,
+            "reserved_bytes": 0,
+            "allocations": 1,
+            "reuses": 0,
+            "peak_allocated_bytes": 134217728,
+            "peak_reserved_bytes": 134217728,
+            "cache_reclaims": 0
+          }
+        },
+        {
+          "case": "mm-fp16",
+          "version": "0.18.0",
+          "python": "3.12.9",
+          "torch": "2.12.1+cpu",
+          "warmup": 4,
+          "repeats": 15,
+          "min_available_mib": 1536,
+          "workload": {
+            "shapes": [
+              [
+                2048,
+                2048
+              ],
+              [
+                2048,
+                2048
+              ]
+            ],
+            "strides": [
+              [
+                2048,
+                1
+              ],
+              [
+                2048,
+                1
+              ]
+            ],
+            "flops": 17179869184,
+            "dtype": "torch.float16"
+          },
+          "samples_ms": [
+            15.519200009293854,
+            15.21900002262555,
+            15.4546000121627,
+            15.027699992060661,
+            15.38060000166297,
+            15.104399994015694,
+            14.941200002795085,
+            14.522200013743713,
+            14.713100012158975,
+            14.98629999696277,
+            15.209700010018423,
+            15.09749999968335,
+            14.961899985792115,
+            14.806999999564141,
+            14.487599983112887
+          ],
+          "median_ms": 15.027699992060661,
+          "mad_ms": 0.1913000305648893,
+          "host_call_samples_ms": [
+            0.05329999839887023,
+            0.13100000796839595,
+            0.086499989265576,
+            0.17949999892152846,
+            0.10710000060498714,
+            0.09940000018104911,
+            0.039700011257082224,
+            0.07939999341033399,
+            0.05319999763742089,
+            0.04509999416768551,
+            0.13240001862868667,
+            0.1373999984934926,
+            0.06729998858645558,
+            0.04360001184977591,
+            0.03460000152699649
+          ],
+          "host_call_median_ms": 0.07939999341033399,
+          "iris_memory": {
+            "allocated_bytes": 16777216,
+            "cached_bytes": 8388608,
+            "reserved_bytes": 25165824,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 25165824,
+            "peak_reserved_bytes": 25165824,
+            "cache_reclaims": 0
+          },
+          "process_memory": {
+            "peak_working_set_bytes": 339165184,
+            "peak_commit_bytes": 559288320
+          },
+          "fallbacks": {},
+          "minimum_available_bytes": 2346819584,
+          "post_cleanup_iris_memory": {
+            "allocated_bytes": 0,
+            "cached_bytes": 0,
+            "reserved_bytes": 0,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 25165824,
+            "peak_reserved_bytes": 25165824,
+            "cache_reclaims": 0
+          }
+        }
+      ],
+      "0.18.1": [
+        {
+          "case": "mm-small",
+          "version": "0.18.1",
+          "python": "3.12.9",
+          "torch": "2.12.1+cpu",
+          "warmup": 4,
+          "repeats": 15,
+          "min_available_mib": 1536,
+          "workload": {
+            "shapes": [
+              [
+                128,
+                128
+              ],
+              [
+                128,
+                128
+              ]
+            ],
+            "strides": [
+              [
+                128,
+                1
+              ],
+              [
+                128,
+                1
+              ]
+            ],
+            "flops": 4194304,
+            "dtype": "torch.float32"
+          },
+          "samples_ms": [
+            0.16549997963011265,
+            0.22299998090602458,
+            0.208500016015023,
+            0.2094999945256859,
+            0.2111000067088753,
+            0.19880000036209822,
+            0.19309998606331646,
+            0.19069999689236283,
+            0.1860999909695238,
+            0.1776999852154404,
+            0.17610000213608146,
+            0.19950000569224358,
+            0.18229999113827944,
+            0.18530001398175955,
+            0.18500001169741154
+          ],
+          "median_ms": 0.19069999689236283,
+          "mad_ms": 0.008800008799880743,
+          "host_call_samples_ms": [
+            0.011600001016631722,
+            0.0337999954354018,
+            0.0357000099029392,
+            0.033499993151053786,
+            0.03329999162815511,
+            0.03339999238960445,
+            0.033499993151053786,
+            0.024699984351173043,
+            0.02370000584051013,
+            0.02400000812485814,
+            0.024199980543926358,
+            0.02549999044276774,
+            0.02449998282827437,
+            0.023800006601959467,
+            0.02400000812485814
+          ],
+          "host_call_median_ms": 0.024699984351173043,
+          "iris_memory": {
+            "allocated_bytes": 131072,
+            "cached_bytes": 65536,
+            "reserved_bytes": 196608,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 196608,
+            "peak_reserved_bytes": 196608,
+            "cache_reclaims": 0
+          },
+          "process_memory": {
+            "peak_working_set_bytes": 314118144,
+            "peak_commit_bytes": 535482368
+          },
+          "fallbacks": {},
+          "minimum_available_bytes": 2361114624,
+          "post_cleanup_iris_memory": {
+            "allocated_bytes": 0,
+            "cached_bytes": 0,
+            "reserved_bytes": 0,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 196608,
+            "peak_reserved_bytes": 196608,
+            "cache_reclaims": 0
+          }
+        },
+        {
+          "case": "download",
+          "version": "0.18.1",
+          "python": "3.12.9",
+          "torch": "2.12.1+cpu",
+          "warmup": 4,
+          "repeats": 15,
+          "min_available_mib": 1536,
+          "workload": {
+            "bytes": 134217728
+          },
+          "samples_ms": [
+            30.44840000802651,
+            21.611200005281717,
+            23.169899999629706,
+            20.724200003314763,
+            29.695200006244704,
+            10.354300000471994,
+            10.21109998691827,
+            10.225200006971136,
+            10.134699987247586,
+            10.125000000698492,
+            10.257699992507696,
+            10.073100012959912,
+            13.86029997956939,
+            10.159600002225488,
+            10.127599991392344
+          ],
+          "median_ms": 10.257699992507696,
+          "mad_ms": 0.13269999180920422,
+          "host_call_samples_ms": [
+            30.42610001284629,
+            21.594799996819347,
+            23.15290001570247,
+            20.707399991806597,
+            29.671299998881295,
+            10.33109999843873,
+            10.195499984547496,
+            10.210500011453405,
+            10.120399994775653,
+            10.113600001204759,
+            10.241899988614023,
+            10.06150001194328,
+            13.838599988957867,
+            10.143799998331815,
+            10.112399992067367
+          ],
+          "host_call_median_ms": 10.241899988614023,
+          "iris_memory": {
+            "allocated_bytes": 134217728,
+            "cached_bytes": 0,
+            "reserved_bytes": 134217728,
+            "allocations": 1,
+            "reuses": 0,
+            "peak_allocated_bytes": 134217728,
+            "peak_reserved_bytes": 134217728,
+            "cache_reclaims": 0
+          },
+          "process_memory": {
+            "peak_working_set_bytes": 559960064,
+            "peak_commit_bytes": 814006272
+          },
+          "fallbacks": {},
+          "minimum_available_bytes": 2123354112,
+          "post_cleanup_iris_memory": {
+            "allocated_bytes": 0,
+            "cached_bytes": 0,
+            "reserved_bytes": 0,
+            "allocations": 1,
+            "reuses": 0,
+            "peak_allocated_bytes": 134217728,
+            "peak_reserved_bytes": 134217728,
+            "cache_reclaims": 0
+          }
+        },
+        {
+          "case": "mm-fp16",
+          "version": "0.18.1",
+          "python": "3.12.9",
+          "torch": "2.12.1+cpu",
+          "warmup": 4,
+          "repeats": 15,
+          "min_available_mib": 1536,
+          "workload": {
+            "shapes": [
+              [
+                2048,
+                2048
+              ],
+              [
+                2048,
+                2048
+              ]
+            ],
+            "strides": [
+              [
+                2048,
+                1
+              ],
+              [
+                2048,
+                1
+              ]
+            ],
+            "flops": 17179869184,
+            "dtype": "torch.float16"
+          },
+          "samples_ms": [
+            14.849600003799424,
+            15.017199999419972,
+            14.939799992134795,
+            15.325399988796562,
+            15.179600013652816,
+            15.129899984458461,
+            14.92859999416396,
+            14.896300010150298,
+            15.54499997291714,
+            15.361800004029647,
+            15.589999995427206,
+            14.837499998975545,
+            15.142899996135384,
+            15.054100018460304,
+            15.78489999519661
+          ],
+          "median_ms": 15.129899984458461,
+          "mad_ms": 0.20129999029450119,
+          "host_call_samples_ms": [
+            0.06680001388303936,
+            0.1517999917268753,
+            0.06970000686123967,
+            0.04149999585933983,
+            0.08180001168511808,
+            0.03890000516548753,
+            0.08429997251369059,
+            0.05520001286640763,
+            0.04339998122304678,
+            0.08949998300522566,
+            0.07619999814778566,
+            0.060999998822808266,
+            0.04099999205209315,
+            0.03330002073198557,
+            0.11850000009872019
+          ],
+          "host_call_median_ms": 0.06680001388303936,
+          "iris_memory": {
+            "allocated_bytes": 16777216,
+            "cached_bytes": 8388608,
+            "reserved_bytes": 25165824,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 25165824,
+            "peak_reserved_bytes": 25165824,
+            "cache_reclaims": 0
+          },
+          "process_memory": {
+            "peak_working_set_bytes": 338907136,
+            "peak_commit_bytes": 558850048
+          },
+          "fallbacks": {},
+          "minimum_available_bytes": 2344931328,
+          "post_cleanup_iris_memory": {
+            "allocated_bytes": 0,
+            "cached_bytes": 0,
+            "reserved_bytes": 0,
+            "allocations": 3,
+            "reuses": 18,
+            "peak_allocated_bytes": 25165824,
+            "peak_reserved_bytes": 25165824,
+            "cache_reclaims": 0
+          }
+        }
+      ]
+    }
+  },
+  "regression": {
+    "physical_driver": {
+      "passed": 253,
+      "subtests_passed": 127
+    },
+    "optional_features_masked": {
+      "passed": 241,
+      "skipped": 21,
+      "subtests_passed": 120
+    },
+    "parity_functional": {
+      "forward": "14/14",
+      "operators": "29/29",
+      "training": "12/12"
+    }
+  }
+}
