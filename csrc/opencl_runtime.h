@@ -220,6 +220,8 @@ void sdpa_flash_backward(BufferSlice dq, BufferSlice dk, BufferSlice dv, BufferS
                          BufferSlice lse, const SdpaBwdParams& p, bool need_dq, bool need_dk, bool need_dv);
 void cast_fp32_fp16_contiguous(cl_mem output, cl_mem input, std::size_t length,
                               cl_ulong output_offset, cl_ulong input_offset, bool to_fp16);
+void multiply_device_scalar_fp32(cl_mem value, cl_mem scalar, cl_ulong length,
+                                 cl_ulong offset, cl_ulong scalar_offset);
 void softmax_lastdim_contiguous(cl_mem output, cl_mem input, cl_ulong input_offset,
                                 cl_ulong rows, cl_ulong width, bool logarithmic, bool fp16 = false);
 void softmax_backward_lastdim(cl_mem grad_in, cl_mem grad_out, cl_mem output,

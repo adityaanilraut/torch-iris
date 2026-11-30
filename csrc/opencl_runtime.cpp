@@ -170,7 +170,8 @@ using Buffer = ClHandle<cl_mem, &OpenCL::clReleaseMemObject>;
 using Event = ClHandle<cl_event, &OpenCL::clReleaseEvent>;
 
 thread_local std::int64_t current_queue_id = 0;
-constexpr std::size_t cache_limit = 128 * 1024 * 1024;
+constexpr std::size_t cache_limit = 224 * 1024 * 1024;
+constexpr std::size_t large_buffer = 16 * 1024 * 1024;
 
 struct CacheKey {
     std::size_t bytes;
@@ -475,6 +476,10 @@ public:
         check_allocation_limit(bytes);
         const std::lock_guard lock(mutex_);
         const CacheKey key{bytes, current_queue_id};
+        if (++cache_requests_ % 64 == 0 && (stats_.cached_bytes >= large_buffer || cache_budget_ < cache_limit) &&
+            GetTickCount64() - last_cache_sample_ms_ >= 250) {
+            adjust_cache_budget_locked();
+        }
         Buffer buffer;
         if (const auto existing = cached_.find(key); existing != cached_.end()) {
             buffer = std::move(existing->second);
@@ -482,10 +487,7 @@ public:
             stats_.cached_bytes -= bytes;
             ++stats_.reuses;
         } else {
-            constexpr std::size_t large_request = 16 * 1024 * 1024;
-            if (bytes >= large_request ||
-                ((stats_.cached_bytes >= large_request || cache_budget_ < cache_limit) &&
-                 stats_.allocations % 64 == 0)) {
+            if (bytes >= large_buffer) {
                 adjust_cache_budget_locked();
             }
             cl_int status = CL_SUCCESS;
@@ -963,16 +965,30 @@ private:
     }
 
     void adjust_cache_budget_locked() {
+        last_cache_sample_ms_ = GetTickCount64();
         MEMORYSTATUSEX memory{};
         memory.dwLength = sizeof(memory);
         if (!GlobalMemoryStatusEx(&memory)) return;
         constexpr cl_ulong physical_headroom = 1536ULL * 1024 * 1024;
         cache_budget_ = memory.ullAvailPhys <= physical_headroom ? 0 :
             static_cast<std::size_t>(std::min<cl_ulong>(cache_limit, memory.ullAvailPhys - physical_headroom));
-        if (stats_.cached_bytes > cache_budget_) {
-            // OpenCL commands retain their references. Dropping cached owners needs no queue wait.
+        if (stats_.cached_bytes <= cache_budget_) return;
+        ++stats_.cache_reclaims;
+        // Commands retain their own references. Evict large buffers first to keep
+        // smaller requests warm when a few buffers can cover the pressure deficit.
+        if (cache_budget_ == 0) {
             clear_cache_locked();
-            ++stats_.cache_reclaims;
+            return;
+        }
+        for (const std::size_t threshold : {large_buffer, std::size_t{0}}) {
+            for (auto it = cached_.begin(); it != cached_.end() && stats_.cached_bytes > cache_budget_;) {
+                if (it->first.bytes >= threshold) {
+                    stats_.cached_bytes -= it->first.bytes;
+                    it = cached_.erase(it);
+                } else {
+                    ++it;
+                }
+            }
         }
     }
 
@@ -1217,6 +1233,8 @@ private:
     std::vector<PendingTransfer> pending_;
     MemoryStats stats_;
     std::size_t cache_budget_ = cache_limit;
+    std::uint64_t cache_requests_ = 0;
+    ULONGLONG last_cache_sample_ms_ = 0;
     Program program_;
     std::optional<bool> packed_int8_supported_;
     MatmulTile tiled_matmul_{
@@ -2075,6 +2093,13 @@ void cast_fp32_fp16_contiguous(cl_mem output, cl_mem input, std::size_t length,
         const std::size_t size[] = {vec_count};
         runtime().run(name, size, output, input, count, output_offset, input_offset);
     }
+}
+
+void multiply_device_scalar_fp32(cl_mem value, cl_mem scalar, cl_ulong length,
+                                 cl_ulong offset, cl_ulong scalar_offset) {
+    constexpr std::size_t local[] = {128};
+    const std::size_t size[] = {static_cast<std::size_t>((length + 511) / 512) * 128};
+    runtime().run_local("multiply_device_scalar_fp32", size, local, value, scalar, length, offset, scalar_offset);
 }
 
 void softmax_lastdim_contiguous(cl_mem output, cl_mem input, cl_ulong input_offset,

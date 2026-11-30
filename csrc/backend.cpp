@@ -826,6 +826,10 @@ at::Tensor& multiply_inplace(at::Tensor& input, const at::Tensor& other) {
     if (input.scalar_type() == at::kFloat && input.sizes() == other.sizes() && packed(input) && packed(other)) {
         elementwise(Elementwise::Multiply, buffer(input), buffer(input), buffer(other),
                     input.numel(), 1.0f);
+    } else if (input.scalar_type() == at::kFloat && other.numel() == 1 && input.numel() >= 256 &&
+               !input.is_neg() && !other.is_neg() && input.is_non_overlapping_and_dense()) {
+        multiply_device_scalar_fp32(buffer(input), buffer(other), input.numel(),
+                                    input.storage_offset(), other.storage_offset());
     } else {
         run_strided(Elementwise::Multiply, input, input, *expanded);
     }

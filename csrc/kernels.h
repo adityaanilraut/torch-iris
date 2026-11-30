@@ -2372,6 +2372,18 @@ __kernel void contiguous_elementwise_kernel(
     }
 }
 
+__kernel void multiply_device_scalar_fp32(__global float* value, __global const float* scalar,
+                                           ulong length, ulong offset, ulong scalar_offset) {
+    const ulong base = get_global_id(0) * 4;
+    if (base >= length) return;
+    const float factor = scalar[scalar_offset];
+    if (base + 3 < length) {
+        vstore4(vload4(0, value + offset + base) * factor, 0, value + offset + base);
+    } else {
+        for (ulong i = base; i < length; ++i) value[offset + i] *= factor;
+    }
+}
+
 __kernel void strided_elementwise_inline(
     Geom24 geom, __global float* output, __global const float* left, __global const float* right,
     ulong length, ulong output_offset, ulong left_offset, ulong right_offset,

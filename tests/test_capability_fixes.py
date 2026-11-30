@@ -109,6 +109,15 @@ def test_dense_l2_norm_and_gradient_clipping():
         check(cpu.grad, iris.grad, rtol=2e-5, atol=1e-6, check_stride=True)
 
 
+def test_dense_inplace_multiply_by_device_scalar():
+    original = torch.linspace(-1, 1, 9 + 129 * 65)
+    cpu, iris = original.clone(), original.to("iris")
+    factor = torch.tensor([99.0, -0.375, 101.0])
+    cpu[9:].view(129, 65).t().mul_(factor[1])
+    iris[9:].view(129, 65).t().mul_(factor.to("iris")[1])
+    check(cpu, iris, rtol=0, atol=0)
+
+
 def test_index_copy_fill_take_and_put():
     base = torch.arange(12.0).reshape(3, 4).T
     index = torch.tensor([2, 0])
