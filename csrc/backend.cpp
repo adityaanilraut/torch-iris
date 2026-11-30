@@ -482,10 +482,23 @@ c10::SmallVector<cl_ulong, 24> elementwise_geometry(
     const auto b = at::inferExpandGeometry_dimvector(right.sizes(), right.strides(), sizes);
     c10::SmallVector<cl_ulong, 24> geometry;
     for (const auto dim : c10::irange(output.dim())) {
-        geometry.append({static_cast<cl_ulong>(sizes[dim]),
-                         static_cast<cl_ulong>(output.stride(dim)),
-                         static_cast<cl_ulong>(a.strides[dim]),
-                         static_cast<cl_ulong>(b.strides[dim])});
+        const auto size = static_cast<cl_ulong>(sizes[dim]);
+        if (size == 1) continue;
+        const auto out_stride = static_cast<cl_ulong>(output.stride(dim));
+        const auto a_stride = static_cast<cl_ulong>(a.strides[dim]);
+        const auto b_stride = static_cast<cl_ulong>(b.strides[dim]);
+        if (!geometry.empty() && size > 0) {
+            auto* previous = geometry.end() - 4;
+            if (previous[1] == size * out_stride && previous[2] == size * a_stride &&
+                previous[3] == size * b_stride) {
+                previous[0] *= size;
+                previous[1] = out_stride;
+                previous[2] = a_stride;
+                previous[3] = b_stride;
+                continue;
+            }
+        }
+        geometry.append({size, out_stride, a_stride, b_stride});
     }
     return geometry;
 }

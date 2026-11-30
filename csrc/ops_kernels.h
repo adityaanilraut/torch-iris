@@ -1212,6 +1212,39 @@ __kernel void fused_adam_fp32(
     }
     param[p_off + i] = p - step_size * (m / denom);
 }
+
+__kernel void fused_adam_fp32_vec4(
+    __global float* param, __global float* grad, __global float* exp_avg, __global float* exp_avg_sq,
+    __global const float* state_step, __global const float* lr_ptr,
+    __global const float* grad_scale, __global const float* found_inf,
+    ulong p_off, ulong g_off, ulong ea_off, ulong eas_off, ulong step_off, ulong vectors,
+    float lr_scalar, float beta1, float beta2, float weight_decay, float eps,
+    uint maximize, uint decoupled_wd
+) {
+    const ulong i = get_global_id(0);
+    if (i >= vectors || (found_inf && found_inf[0] != 0.0f)) return;
+    const float lr = lr_ptr ? lr_ptr[0] : lr_scalar;
+    const float step = state_step[step_off];
+    const float step_size = lr / (1.0f - pow(beta1, step));
+    const float bc2_sqrt = sqrt(1.0f - pow(beta2, step));
+
+    float4 p = vload4(i, param + p_off);
+    float4 g = vload4(i, grad + g_off);
+    if (grad_scale) {
+        g /= (float4)(grad_scale[0]);
+        vstore4(g, i, grad + g_off);
+    }
+    if (maximize) g = -g;
+    if (weight_decay != 0.0f) {
+        if (decoupled_wd) p *= 1.0f - lr * weight_decay;
+        else g = fma((float4)(weight_decay), p, g);
+    }
+    const float4 m = fma((float4)(beta1), vload4(i, exp_avg + ea_off), (1.0f - beta1) * g);
+    const float4 v = fma((float4)(beta2), vload4(i, exp_avg_sq + eas_off), (1.0f - beta2) * g * g);
+    vstore4(m, i, exp_avg + ea_off);
+    vstore4(v, i, exp_avg_sq + eas_off);
+    vstore4(p - step_size * (m / (sqrt(v) / bc2_sqrt + eps)), i, param + p_off);
+}
 )CLC",
 R"CLC(
 inline float recurrent_gate(__global const float* gate, __global const float* bias,

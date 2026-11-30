@@ -118,6 +118,57 @@ def test_dense_inplace_multiply_by_device_scalar():
     check(cpu, iris, rtol=0, atol=0)
 
 
+def test_wide_softmax_forward_and_backward():
+    values = torch.randn(3, 8192)
+    values[0, 50] = -float("inf")
+    for operation in (torch.softmax, torch.log_softmax):
+        compare_backward(lambda x: operation(x, dim=-1), values, rtol=1e-4, atol=2e-6)
+        values[1].fill_(-float("inf"))
+        values[2, 17] = float("nan")
+        check(operation(values, dim=-1), operation(values.to("iris"), dim=-1), rtol=1e-5, atol=1e-6)
+        values[1:] = torch.randn_like(values[1:])
+
+
+def test_fused_adamw_large_state_restore_and_amp_skip():
+    from copy import deepcopy
+
+    initial = (torch.linspace(-1, 1, 32768).view(128, 256).t(), torch.linspace(-1, 1, 16384))
+    host = [torch.nn.Parameter(value.clone()) for value in initial]
+    iris = [torch.nn.Parameter(value.to("iris")) for value in initial]
+
+    def optimizer(parameters):
+        return torch.optim.AdamW([{"params": [parameters[0]], "weight_decay": 0.15},
+                                  {"params": [parameters[1]], "lr": 0.002, "maximize": True}],
+                                 lr=0.001, fused=True)
+
+    host_opt, iris_opt = optimizer(host), optimizer(iris)
+    host_scaler = torch.amp.GradScaler("cpu", init_scale=16)
+    iris_scaler = torch_iris.GradScaler(init_scale=16)
+    for index in range(4):
+        for parameters, scale in ((host, host_scaler), (iris, iris_scaler)):
+            for previous, p in zip(initial, parameters):
+                grad = previous.mul(0.5).add(0.2 + 0.02 * index) * scale.get_scale()
+                if index == 1:
+                    grad[0] = float("inf")
+                p.grad = grad.to(p.device)
+        for parameters, opt, scale in ((host, host_opt, host_scaler), (iris, iris_opt, iris_scaler)):
+            scale.scale(torch.zeros((), device=parameters[0].device))
+            scale.step(opt)
+            scale.update()
+        assert iris_scaler.get_scale() == host_scaler.get_scale()
+        for expected, actual in zip(host, iris):
+            check(expected, actual, rtol=2e-5, atol=2e-6)
+            check(expected.grad, actual.grad, rtol=0, atol=0)
+            expected_step = index + 1 - int(index > 0)
+            assert iris_opt.state[actual]["step"].item() == expected_step
+            for name in ("exp_avg", "exp_avg_sq"):
+                check(host_opt.state[expected][name], iris_opt.state[actual][name], rtol=2e-5, atol=2e-6)
+        if index == 2:
+            state = deepcopy(iris_opt.state_dict())
+            iris_opt = optimizer(iris)
+            iris_opt.load_state_dict(state)
+
+
 def test_index_copy_fill_take_and_put():
     base = torch.arange(12.0).reshape(3, 4).T
     index = torch.tensor([2, 0])

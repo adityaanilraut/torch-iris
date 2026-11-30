@@ -2107,9 +2107,10 @@ void softmax_lastdim_contiguous(cl_mem output, cl_mem input, cl_ulong input_offs
     if (!rows || !width) {
         return;
     }
-    constexpr std::size_t local[] = {64};
-    const std::size_t size[] = {static_cast<std::size_t>(rows) * 64};
-    if (!fp16 && width >= 512 && width % 4 == 0) {
+    const bool vector_path = !fp16 && width >= 512 && width % 4 == 0;
+    const std::size_t local[] = {vector_path && width >= 8192 ? 128u : 64u};
+    const std::size_t size[] = {static_cast<std::size_t>(rows) * local[0]};
+    if (vector_path) {
         runtime().run_local("softmax_lastdim_vec4", size, local,
                             output, input, input_offset, width, static_cast<cl_uint>(logarithmic));
         return;
@@ -2983,6 +2984,17 @@ void fused_adam_step(cl_mem param, cl_mem grad, cl_mem exp_avg, cl_mem exp_avg_s
                      bool amsgrad, bool maximize, bool decoupled_wd) {
     if (!length) return;
     constexpr std::size_t local[] = {128};
+    if (!amsgrad && length >= 16384 && length % 4 == 0 && param != grad && param != exp_avg &&
+        param != exp_avg_sq && grad != exp_avg && grad != exp_avg_sq && exp_avg != exp_avg_sq) {
+        const auto vectors = length / 4;
+        const std::size_t grid[] = {static_cast<std::size_t>((vectors + 127) / 128) * 128};
+        runtime().run_local("fused_adam_fp32_vec4", grid, local,
+                            param, grad, exp_avg, exp_avg_sq, state_step, lr_ptr, grad_scale, found_inf,
+                            p_off, g_off, ea_off, eas_off, step_off, vectors,
+                            lr_scalar, beta1, beta2, weight_decay, eps,
+                            static_cast<cl_uint>(maximize), static_cast<cl_uint>(decoupled_wd));
+        return;
+    }
     const std::size_t size[] = {((static_cast<std::size_t>(length) + 127) / 128) * 128};
     runtime().run_local("fused_adam_fp32", size, local,
                         param, grad, exp_avg, exp_avg_sq, max_exp_avg_sq,

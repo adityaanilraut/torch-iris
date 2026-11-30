@@ -2038,7 +2038,7 @@ __kernel void softmax_lastdim_fp32(__global float* output, __global const float*
 
 __kernel void softmax_lastdim_vec4(__global float* output, __global const float* input,
                                    ulong input_offset, ulong width, uint logarithmic) {
-    __local float scratch[64];
+    __local float scratch[128];
     const uint lane = get_local_id(0);
     const uint group = get_local_size(0);
     const ulong row = get_group_id(0) * width;
@@ -2384,11 +2384,26 @@ __kernel void multiply_device_scalar_fp32(__global float* value, __global const 
     }
 }
 
+inline ulong strided_index(__private ulong* logical, ulong size, uint narrow) {
+    if (narrow) {
+        const uint value = (uint)*logical;
+        const uint extent = (uint)size;
+        const uint quotient = value / extent;
+        *logical = quotient;
+        return value - quotient * extent;
+    }
+    const ulong value = *logical;
+    const ulong quotient = value / size;
+    *logical = quotient;
+    return value - quotient * size;
+}
+
 __kernel void strided_elementwise_inline(
     Geom24 geom, __global float* output, __global const float* left, __global const float* right,
     ulong length, ulong output_offset, ulong left_offset, ulong right_offset,
     ulong rank, float alpha, float beta, uint op, uint fp16
 ) {
+    const uint narrow = length <= 0xffffffffUL;
     for (ulong i = get_global_id(0); i < length; i += get_global_size(0)) {
         ulong logical = i;
         ulong dst = output_offset;
@@ -2396,9 +2411,7 @@ __kernel void strided_elementwise_inline(
         ulong b = right_offset;
         for (ulong d = rank; d > 0; --d) {
             const ulong base_idx = (d - 1) * 4;
-            const ulong sz = geom.v[base_idx];
-            const ulong index = logical % sz;
-            logical /= sz;
+            const ulong index = strided_index(&logical, geom.v[base_idx], narrow);
             dst += index * geom.v[base_idx + 1];
             a += index * geom.v[base_idx + 2];
             b += index * geom.v[base_idx + 3];
@@ -2414,15 +2427,14 @@ __kernel void typed_copy_inline(
     ulong length, ulong output_offset, ulong input_offset, ulong rank,
     uint output_type, uint input_type, ulong integer_fill, uint fill, uint conjugate, uint negate
 ) {
+    const uint narrow = length <= 0xffffffffUL;
     for (ulong i = get_global_id(0); i < length; i += get_global_size(0)) {
         ulong logical = i;
         ulong dst = output_offset;
         ulong src = input_offset;
         for (ulong d = rank; d > 0; --d) {
             const ulong bi = (d - 1) * 4;
-            const ulong sz = geom.v[bi];
-            const ulong index = logical % sz;
-            logical /= sz;
+            const ulong index = strided_index(&logical, geom.v[bi], narrow);
             dst += index * geom.v[bi + 1];
             src += index * geom.v[bi + 2];
         }
