@@ -3,6 +3,7 @@
 import argparse
 import ctypes
 import gc
+from importlib.metadata import version
 import json
 import math
 from pathlib import Path
@@ -10,7 +11,7 @@ import statistics
 import subprocess
 import sys
 from threading import Event, Thread
-from time import perf_counter
+from time import perf_counter, time
 
 
 MIB = 1 << 20
@@ -25,12 +26,13 @@ CASES = (
     "broadcast-weight-backward", "singleton-reduction",
     "adamw-contiguous", "adamw-strided", "pointwise-dense",
     "allocation-16", "allocation-128", "allocation-cold-1", "allocation-cold-16", "allocation-cold-128",
-    "allocation-mixed", "cast-to-fp32", "add-forward", "clone-forward", "layernorm-forward", "gelu-forward",
+    "allocation-mixed", "cast-to-fp32", "cast-strided-to-fp32", "add-forward", "clone-forward", "layernorm-forward", "gelu-forward",
     "softmax-forward", "cross-entropy-forward", "transpose-copy", "adamw-standard", "adamw-foreach",
-    "clip-grad", "clip-grad-norm", "clip-grad-scale", "bandwidth-copy", "bandwidth-add", "sync-idle",
+    "clip-grad", "clip-grad-norm", "clip-grad-scale", "bandwidth-copy", "bandwidth-add", "sync-idle", "transpose-attention-copy",
     "gpt-small-fp32", "gpt-small-amp", "gpt-small-fused-fp32", "gpt-small-fused-amp",
     "gpt-small-trace", "gpt-small-phases-fp32", "gpt-small-phases-amp", "gpt-small-inference-fp32",
     "gpt-mid-fp32", "gpt-mid-amp", "gpt-mid-b4-amp", "gpt-mid-fused-fp32",
+    "gpt-mid-phases-fp32", "gpt-mid-phases-fused-fp32",
     "gpt-base-fp32", "gpt-base-amp", "gpt-base-b2-amp", "gpt-base-b4-amp", "gpt-base-trace",
 )
 
@@ -102,15 +104,19 @@ def prepare(case, torch):
     if case.startswith("allocation"):
         size = int(case.rsplit("-", 1)[-1]) if "-" in case else 1
         return lambda: torch.empty(size * MIB // 4, device=DEVICE), {"bytes": size * MIB}
-    if case in {"cast", "cast-transpose", "cast-to-fp32"}:
-        if case == "cast-to-fp32":
-            source = rand(1 << 24, dtype=torch.float16)
+    if case in {"cast", "cast-transpose", "cast-to-fp32", "cast-strided-to-fp32"}:
+        if case.endswith("to-fp32"):
+            source = (rand(512, 4096, dtype=torch.float16)[::2, ::2] if case == "cast-strided-to-fp32"
+                      else rand(1 << 24, dtype=torch.float16))
             convert = source.float
         else:
             source = rand(1 << 24) if case == "cast" else rand(4096, 4096).t()
             convert = source.half
         return convert, {"elements": source.numel(), "bytes": source.numel() * 6,
                          "strides": list(source.stride()), "input_dtype": str(source.dtype)}
+    if case == "transpose-attention-copy":
+        a = rand(1, 12, 256, 64).transpose(1, 2)
+        return a.contiguous, {"shape": list(a.shape), "strides": list(a.stride())}
     if case in {"add-forward", "clone-forward", "layernorm-forward", "gelu-forward", "transpose-copy"}:
         a = rand(256, 3072 if case == "gelu-forward" else 768)
         if case == "add-forward":
@@ -308,6 +314,7 @@ def worker(case, args):
                 torch_iris.synchronize()
             if i == args.warmup:
                 warmup_memory = torch_iris.memory_stats()
+                measured_start = time()
             t0 = perf_counter()
             result = step()
             enqueued = perf_counter()
@@ -329,6 +336,7 @@ def worker(case, args):
                                    "live_iris_bytes": live}
             result = None
             check_headroom()
+        row["measurement_window_unix_seconds"] = [measured_start, time()]
         median_ms = statistics.median(elapsed)
         row.update(samples_ms=elapsed, median_ms=median_ms,
                    p95_ms=sorted(elapsed)[math.ceil(0.95 * len(elapsed)) - 1],
@@ -389,12 +397,16 @@ def suite(args):
             command.append("--kernel-profile")
         result = subprocess.run(command, capture_output=True, text=True)
         if result.returncode:
-            raise RuntimeError(f"{case} worker exited with {result.returncode}\n{result.stderr}")
-        row = json.loads(result.stdout)
+            error = f"{case} worker exited with {result.returncode}\n{result.stderr}"
+            if not args.keep_going:
+                raise RuntimeError(error)
+            row = {"case": case, "version": version("torch-iris"), "error": error}
+        else:
+            row = json.loads(result.stdout)
         results.append(row)
         if args.output:
             args.output.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
-        value = f"{row['median_ms']:.4f} ms" if "median_ms" in row else row["skipped"]
+        value = f"{row['median_ms']:.4f} ms" if "median_ms" in row else row.get("skipped", "worker failed")
         print(f"{row['version']}  {case}  {value}", flush=True)
     return results
 
@@ -407,6 +419,7 @@ def main():
     parser.add_argument("--warmup", type=int, default=2)
     parser.add_argument("--min-available-mib", type=int, default=1536)
     parser.add_argument("--kernel-profile", action="store_true")
+    parser.add_argument("--keep-going", action="store_true", help="record failed workers and proceed to the next case")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.warmup < 1 or args.repeats < 1 or args.min_available_mib < 1:
