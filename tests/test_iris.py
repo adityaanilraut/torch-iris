@@ -54,6 +54,19 @@ class IrisTests(unittest.TestCase):
         expected[4:17].t().copy_(cpu_view.half())
         torch.testing.assert_close(dest.cpu(), expected, rtol=0, atol=0)
 
+    def test_pointwise_matching_and_mismatched_dense_strides(self):
+        for dtype in (torch.float32, torch.float16) if HAS_FP16 else (torch.float32,):
+            a = torch.arange(97 * 7).reshape(97, 7).to(dtype) / 16
+            b = torch.arange(99 * 7).reshape(99, 7).to(dtype) / 32
+            device = a.to("iris")[1:93].t()
+            host = a[1:93].t()
+            other = b[3:95].t()
+            self.assertIs(device.add_(b.to("iris")[3:95].t(), alpha=0.25), device)
+            host.add_(other, alpha=0.25)
+            torch.testing.assert_close(device.cpu(), host, rtol=0, atol=0)
+            mismatched = other.contiguous()
+            torch.testing.assert_close((device * mismatched.to("iris")).cpu(), host * mismatched)
+
     def test_broadcast_weight_matmul_backward(self):
         rng = torch.Generator().manual_seed(109)
         for dtype in (torch.float32, torch.float16) if HAS_FP16 else (torch.float32,):

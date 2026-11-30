@@ -496,8 +496,10 @@ void run_strided(
     if (!output.numel()) {
         return;
     }
-    if (!serial && output.is_contiguous() && left.is_contiguous() && right.is_contiguous() &&
-        output.sizes() == left.sizes() && output.sizes() == right.sizes()) {
+    if (!serial && output.sizes() == left.sizes() && output.sizes() == right.sizes() &&
+        ((output.is_contiguous() && left.is_contiguous() && right.is_contiguous()) ||
+         (output.strides() == left.strides() && output.strides() == right.strides() &&
+          output.is_non_overlapping_and_dense()))) {
         contiguous_elementwise(op, buffer(output), buffer(left), buffer(right), output.numel(),
                                output.storage_offset(), left.storage_offset(), right.storage_offset(),
                                alpha, beta, left.scalar_type() == at::kHalf);
