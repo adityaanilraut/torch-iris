@@ -129,6 +129,26 @@ def test_wide_softmax_forward_and_backward():
         values[1:] = torch.randn_like(values[1:])
 
 
+def test_broadcast_across_contiguous_attention_features():
+    values = torch.randn(2, 5, 32, 64)
+    bias = torch.randn(5, 64)
+
+    def operation(x, b):
+        view = x[:, :, 1:, :].transpose(1, 2)
+        return view.contiguous() + b
+
+    compare_backward(operation, values, bias, rtol=2e-5, atol=1e-5)
+
+
+def test_exact_gelu_on_dense_tail_and_offset():
+    values = torch.linspace(-8, 8, 4102)
+    compare_backward(lambda x: F.gelu(x[3:]), values, rtol=1e-4, atol=1e-6)
+    values[-4:] = torch.tensor([float("nan"), float("inf"), -float("inf"), -0.0])
+    # The CPU vector erf and scalar erf disagree at positive infinity.
+    expected = torch.stack([F.gelu(value) for value in values[-4:]])
+    check(expected, F.gelu(values.to("iris")[3:])[-4:], rtol=0, atol=0)
+
+
 def test_fused_adamw_large_state_restore_and_amp_skip():
     from copy import deepcopy
 

@@ -2384,6 +2384,23 @@ __kernel void multiply_device_scalar_fp32(__global float* value, __global const 
     }
 }
 
+)CLC",
+R"CLC(
+__kernel void gelu_contiguous_fp32(__global float* output, __global const float* input,
+                                    ulong length, ulong output_offset, ulong input_offset) {
+    const ulong i = get_global_id(0) * 4;
+    if (i + 3 < length) {
+        const float4 x = vload4(0, input + input_offset + i);
+        const float4 y = (0.5f * x) * (1.0f + erf(x * 0.7071067811865475f));
+        vstore4(y, 0, output + output_offset + i);
+    } else {
+        for (ulong j = i; j < length; ++j) {
+            const float x = input[input_offset + j];
+            output[output_offset + j] = (0.5f * x) * (1.0f + erf(x * 0.7071067811865475f));
+        }
+    }
+}
+
 inline ulong strided_index(__private ulong* logical, ulong size, uint narrow) {
     if (narrow) {
         const uint value = (uint)*logical;
@@ -2417,6 +2434,35 @@ __kernel void strided_elementwise_inline(
             b += index * geom.v[base_idx + 3];
         }
         eval_ew_item(output, left, right, dst, a, b, alpha, beta, op, fp16);
+    }
+}
+
+__kernel void strided_elementwise_row4(
+    Geom24 geom, __global float* output, __global const float* left, __global const float* right,
+    ulong length, ulong output_offset, ulong left_offset, ulong right_offset,
+    ulong rank, float alpha, float beta, uint op, uint fp16, uint vector_copy
+) {
+    ulong logical = get_global_id(0) * 4;
+    if (logical >= length) return;
+    ulong dst = output_offset;
+    ulong a = left_offset;
+    ulong b = right_offset;
+    for (ulong d = rank; d > 0; --d) {
+        const ulong base = (d - 1) * 4;
+        const ulong index = strided_index(&logical, geom.v[base], 1);
+        dst += index * geom.v[base + 1];
+        a += index * geom.v[base + 2];
+        b += index * geom.v[base + 3];
+    }
+    const ulong a_step = geom.v[rank * 4 - 2];
+    const ulong b_step = geom.v[rank * 4 - 1];
+    if (vector_copy) {
+        vstore4(vload4(0, left + a), 0, output + dst);
+    } else {
+        for (uint lane = 0; lane < 4; ++lane) {
+            eval_ew_item(output, left, right, dst + lane, a + lane * a_step, b + lane * b_step,
+                         alpha, beta, op, fp16);
+        }
     }
 }
 

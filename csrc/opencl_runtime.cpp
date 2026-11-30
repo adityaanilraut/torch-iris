@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -1498,6 +1499,13 @@ void contiguous_elementwise(
         return;
     }
     const std::size_t vec_count = static_cast<std::size_t>((length + 3) / 4);
+    if (!fp16 && op == Elementwise::Gelu && vec_count >= 256) {
+        constexpr std::size_t local[] = {128};
+        const std::size_t size[] = {((vec_count + 127) / 128) * 128};
+        runtime().run_local("gelu_contiguous_fp32", size, local,
+                            output, left, length, output_offset, left_offset);
+        return;
+    }
     if (vec_count >= 256) {
         constexpr std::size_t local[] = {256};
         const std::size_t size[] = {((vec_count + 255) / 256) * 256};
@@ -1521,6 +1529,19 @@ void strided_elementwise(
     }
     if (geometry.size() <= 24) {
         const auto geom = pack_geom24(geometry);
+        if (!serial && length >= 8192 && length <= std::numeric_limits<cl_uint>::max() && !geometry.empty()) {
+            const auto row = geometry.last(4);
+            if (row[0] % 4 == 0 && row[1] == 1 && row[2] <= 1 && row[3] <= 1) {
+                constexpr std::size_t local[] = {64};
+                const std::size_t size[] = {static_cast<std::size_t>((length + 255) / 256) * 64};
+                runtime().run_local("strided_elementwise_row4", size, local,
+                                    geom, output, left, right, length, output_offset, left_offset, right_offset,
+                                    static_cast<cl_ulong>(geometry.size() / 4), alpha, beta, static_cast<cl_uint>(op),
+                                    static_cast<cl_uint>(fp16),
+                                    static_cast<cl_uint>(op == Elementwise::Copy && !fp16 && row[2] == 1));
+                return;
+            }
+        }
         const std::size_t work = serial ? 1 : static_cast<std::size_t>(length);
         if (!serial && work >= 256) {
             constexpr std::size_t local[] = {256};
