@@ -24,9 +24,14 @@ CASES = (
     "sdpa-amp-backward", "sdpa-math-amp-backward", "cast-transpose", "mm-nt", "mm-tn", "mm-deep-k",
     "broadcast-weight-backward", "singleton-reduction",
     "adamw-contiguous", "adamw-strided", "pointwise-dense",
+    "allocation-16", "allocation-128", "allocation-cold-1", "allocation-cold-16", "allocation-cold-128",
+    "allocation-mixed", "cast-to-fp32", "add-forward", "clone-forward", "layernorm-forward", "gelu-forward",
+    "softmax-forward", "cross-entropy-forward", "transpose-copy", "adamw-standard", "adamw-foreach",
+    "clip-grad", "clip-grad-norm", "clip-grad-scale",
     "gpt-small-fp32", "gpt-small-amp", "gpt-small-fused-fp32", "gpt-small-fused-amp",
-    "gpt-mid-fp32", "gpt-mid-amp", "gpt-mid-b4-amp",
-    "gpt-base-fp32", "gpt-base-amp", "gpt-base-b4-amp", "gpt-base-trace",
+    "gpt-small-trace", "gpt-small-phases-fp32", "gpt-small-phases-amp", "gpt-small-inference-fp32",
+    "gpt-mid-fp32", "gpt-mid-amp", "gpt-mid-b4-amp", "gpt-mid-fused-fp32",
+    "gpt-base-fp32", "gpt-base-amp", "gpt-base-b2-amp", "gpt-base-b4-amp", "gpt-base-trace",
 )
 
 
@@ -39,12 +44,16 @@ class MemoryStatus(ctypes.Structure):
     ]
 
 
-def available_memory():
+def system_memory():
     status = MemoryStatus()
     status.length = ctypes.sizeof(status)
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
         raise RuntimeError("GlobalMemoryStatusEx failed")
-    return status.available
+    return status
+
+
+def available_memory():
+    return system_memory().available
 
 
 class ProcessMemory(ctypes.Structure):
@@ -63,7 +72,8 @@ def process_memory():
     process.restype = ctypes.c_void_p
     if not ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.c_void_p(process()), ctypes.byref(stats), stats.size):
         raise RuntimeError("GetProcessMemoryInfo failed")
-    return {"peak_working_set_bytes": stats.peak_working_set, "peak_commit_bytes": stats.peak_commit}
+    return {"peak_working_set_bytes": stats.peak_working_set, "peak_commit_bytes": stats.peak_commit,
+            "process_page_faults": stats.page_faults}
 
 
 def prepare(case, torch):
@@ -72,12 +82,50 @@ def prepare(case, torch):
     def rand(*shape, dtype=torch.float32):
         return torch.randn(shape, device=DEVICE, dtype=dtype)
 
-    if case == "allocation":
-        return lambda: torch.empty(MIB // 4, device=DEVICE), {"bytes": MIB}
-    if case in {"cast", "cast-transpose"}:
-        source = rand(1 << 24) if case == "cast" else rand(4096, 4096).t()
-        return source.half, {"elements": source.numel(), "bytes": source.numel() * 6,
-                             "strides": list(source.stride())}
+    if case == "allocation-mixed":
+        sizes = (1, 16, 128, 1, 64, 16, 128, 1)
+
+        def cycle():
+            for size in sizes:
+                tensor = torch.empty(size * MIB // 4, device=DEVICE)
+                del tensor
+
+        return cycle, {"sizes_mib": sizes, "requests_per_sample": len(sizes)}
+    if case.startswith("allocation"):
+        size = int(case.rsplit("-", 1)[-1]) if "-" in case else 1
+        return lambda: torch.empty(size * MIB // 4, device=DEVICE), {"bytes": size * MIB}
+    if case in {"cast", "cast-transpose", "cast-to-fp32"}:
+        if case == "cast-to-fp32":
+            source = rand(1 << 24, dtype=torch.float16)
+            convert = source.float
+        else:
+            source = rand(1 << 24) if case == "cast" else rand(4096, 4096).t()
+            convert = source.half
+        return convert, {"elements": source.numel(), "bytes": source.numel() * 6,
+                         "strides": list(source.stride()), "input_dtype": str(source.dtype)}
+    if case in {"add-forward", "clone-forward", "layernorm-forward", "gelu-forward", "transpose-copy"}:
+        a = rand(256, 3072 if case == "gelu-forward" else 768)
+        if case == "add-forward":
+            b = rand(*a.shape)
+            step = lambda: a + b
+        elif case == "clone-forward":
+            step = a.clone
+        elif case == "layernorm-forward":
+            step = lambda: F.layer_norm(a, (a.shape[-1],))
+        elif case == "gelu-forward":
+            step = lambda: F.gelu(a)
+        else:
+            a = a.t()
+            step = a.contiguous
+        return step, {"shape": list(a.shape), "strides": list(a.stride())}
+    if case in {"softmax-forward", "cross-entropy-forward"}:
+        logits = rand(256, 32000)
+        if case == "softmax-forward":
+            step = lambda: logits.softmax(-1)
+        else:
+            target = torch.randint(32000, (256,), device=DEVICE)
+            step = lambda: F.cross_entropy(logits, target)
+        return step, {"logits_shape": list(logits.shape)}
     if case == "download":
         source = torch.zeros(128 * MIB // 4, device=DEVICE)
         return source.cpu, {"bytes": 128 * MIB}
@@ -119,8 +167,32 @@ def prepare(case, torch):
             values, grad = values.t(), grad.t()
         parameter = torch.nn.Parameter(values)
         parameter.grad = grad
-        optimizer = torch.optim.AdamW([parameter], fused=True)
+        optimizer = torch.optim.AdamW([parameter], fused=case in {"adamw-strided", "adamw-contiguous"},
+                                      foreach=case == "adamw-foreach")
         return optimizer.step, {"shape": list(values.shape), "strides": list(values.stride())}
+    if case.startswith("clip-grad"):
+        shapes = [(2048, 2048), (768, 3072), (768, 768), (768,)]
+        parameter = [torch.nn.Parameter(torch.empty(shape, device=DEVICE)) for shape in shapes]
+        originals = [rand(*shape) for shape in shapes]
+        for p, gradient in zip(parameter, originals):
+            p.grad = gradient.clone()
+        grads = [p.grad for p in parameter]
+        scale = torch.full((), 0.5, device=DEVICE)
+
+        def reset():
+            for gradient, original in zip(grads, originals):
+                gradient.copy_(original)
+
+        if case == "clip-grad":
+            step = lambda: torch.nn.utils.clip_grad_norm_(parameter, 1.0)
+        elif case == "clip-grad-norm":
+            step = lambda: torch.linalg.vector_norm(torch.stack([torch.linalg.vector_norm(g) for g in grads]))
+        else:
+            def step():
+                for gradient in grads:
+                    gradient.mul_(scale)
+
+        return step, {"shapes": shapes, "reset_sample": reset}
     if case == "bmm-backward":
         a, b = (rand(1, 256, 64, 12).transpose(2, 3).transpose(1, 2).requires_grad_()
                 for _ in range(2))
@@ -167,13 +239,17 @@ def worker(case, args):
     torch_iris.reset_fallback_stats()
     cleanup(torch_iris)
     torch_iris.reset_peak_memory_stats()
-    minimum_available = available_memory()
+    initial_memory = system_memory()
+    minimum_available = initial_memory.available
+    minimum_available_commit = initial_memory.available_commit
     stop = Event()
 
     def sample():
-        nonlocal minimum_available
+        nonlocal minimum_available, minimum_available_commit
         while not stop.wait(0.025):
-            minimum_available = min(minimum_available, available_memory())
+            memory = system_memory()
+            minimum_available = min(minimum_available, memory.available)
+            minimum_available_commit = min(minimum_available_commit, memory.available_commit)
 
     def check_headroom(extra=0):
         if min(minimum_available, available_memory()) < (args.min_available_mib + extra) * MIB:
@@ -181,7 +257,7 @@ def worker(case, args):
 
     monitor = Thread(target=sample, daemon=True)
     monitor.start()
-    step = result = check_training = None
+    step = result = check_training = reset_sample = None
     row = {"case": case, "version": torch_iris.__version__, "python": sys.version.split()[0],
            "torch": torch.__version__,
            "warmup": args.warmup, "repeats": args.repeats, "min_available_mib": args.min_available_mib,
@@ -190,8 +266,12 @@ def worker(case, args):
         extra = 0
         if case in {"embedding-backward", "linear-backward", "download"}:
             extra = 320
+        if case == "allocation-mixed" or case.endswith("-128"):
+            extra = 256
         if case.startswith("adamw-"):
             extra = 160
+        if case.startswith("clip-grad"):
+            extra = 128
         if case == "pointwise-dense":
             extra = 220
         if case.startswith("gpt-base"):
@@ -204,11 +284,20 @@ def worker(case, args):
         check_headroom(extra)
         step, row["workload"] = prepare(case, torch)
         trace = row["workload"].pop("trace", None)
+        phase_samples = row["workload"].pop("phase_samples", None)
         check_training = row["workload"].pop("check_training", None)
+        reset_sample = row["workload"].pop("reset_sample", None)
+        if case.startswith("allocation-cold"):
+            reset_sample = torch_iris.empty_cache
         torch_iris.synchronize()
         elapsed, submit, live = [], [], []
         for i in range(args.warmup + args.repeats):
             check_headroom()
+            if reset_sample:
+                reset_sample()
+                torch_iris.synchronize()
+            if i == args.warmup:
+                warmup_memory = torch_iris.memory_stats()
             t0 = perf_counter()
             result = step()
             enqueued = perf_counter()
@@ -223,23 +312,39 @@ def worker(case, args):
                 loss = result.item()
                 if not math.isfinite(loss):
                     raise RuntimeError(f"nonfinite training loss in {case}: {loss}")
-                row["training"] = {"final_loss": loss, "optimizer_updates": check_training(),
+                updates = check_training()
+                if updates != args.warmup + args.repeats:
+                    raise RuntimeError(f"{case}: expected {args.warmup + args.repeats} optimizer updates, got {updates}")
+                row["training"] = {"final_loss": loss, "optimizer_updates": updates,
                                    "live_iris_bytes": live}
             result = None
             check_headroom()
         median_ms = statistics.median(elapsed)
         row.update(samples_ms=elapsed, median_ms=median_ms,
+                   p95_ms=sorted(elapsed)[math.ceil(0.95 * len(elapsed)) - 1],
                    mad_ms=statistics.median(abs(x - median_ms) for x in elapsed),
                    host_call_samples_ms=submit, host_call_median_ms=statistics.median(submit),
                    iris_memory=torch_iris.memory_stats(), process_memory=process_memory(),
                    fallbacks=torch_iris.fallback_stats())
+        row["timed_allocator_counts"] = {key: row["iris_memory"][key] - warmup_memory[key]
+                                         for key in ("allocations", "reuses", "cache_reclaims")
+                                         if key in warmup_memory}
         if "tokens_per_step" in row["workload"]:
             row["tokens_per_second"] = 1000 * row["workload"]["tokens_per_step"] / row["median_ms"]
         if trace is not None:
             row["trace"] = trace.summary(args.warmup)
+            row["trace_dispatch_counts"] = [sum(len(samples) for samples in run.values())
+                                             for run in trace.runs[args.warmup:]]
+            row["conversion_trace"] = trace.conversion_summary(args.warmup)
+        if phase_samples:
+            row["phase_medians_ms"] = {phase: statistics.median(run[phase] for run in phase_samples[args.warmup:])
+                                       for phase in phase_samples[0]}
         if args.kernel_profile and hasattr(torch_iris._C, "_begin_kernel_profile"):
             try:
                 check_headroom()
+                if reset_sample:
+                    reset_sample()
+                    torch_iris.synchronize()
                 torch_iris._C._begin_kernel_profile()
                 try:
                     step()
@@ -254,11 +359,12 @@ def worker(case, args):
         row.update(skipped=str(exc), iris_memory=torch_iris.memory_stats(),
                    process_memory=process_memory(), fallbacks=torch_iris.fallback_stats())
     finally:
-        del step, result, check_training
+        del step, result, check_training, reset_sample
         cleanup(torch_iris)
         stop.set()
         monitor.join()
         row["minimum_available_bytes"] = minimum_available
+        row["minimum_available_commit_bytes"] = minimum_available_commit
         row["post_cleanup_iris_memory"] = torch_iris.memory_stats()
     return row
 
