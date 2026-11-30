@@ -27,7 +27,7 @@ CASES = (
     "allocation-16", "allocation-128", "allocation-cold-1", "allocation-cold-16", "allocation-cold-128",
     "allocation-mixed", "cast-to-fp32", "add-forward", "clone-forward", "layernorm-forward", "gelu-forward",
     "softmax-forward", "cross-entropy-forward", "transpose-copy", "adamw-standard", "adamw-foreach",
-    "clip-grad", "clip-grad-norm", "clip-grad-scale",
+    "clip-grad", "clip-grad-norm", "clip-grad-scale", "bandwidth-copy", "bandwidth-add", "sync-idle",
     "gpt-small-fp32", "gpt-small-amp", "gpt-small-fused-fp32", "gpt-small-fused-amp",
     "gpt-small-trace", "gpt-small-phases-fp32", "gpt-small-phases-amp", "gpt-small-inference-fp32",
     "gpt-mid-fp32", "gpt-mid-amp", "gpt-mid-b4-amp", "gpt-mid-fused-fp32",
@@ -82,6 +82,14 @@ def prepare(case, torch):
     def rand(*shape, dtype=torch.float32):
         return torch.randn(shape, device=DEVICE, dtype=dtype)
 
+    if case == "sync-idle":
+        return lambda: None, {}
+    if case == "bandwidth-copy":
+        data = rand(16 * MIB)
+        return data.clone, {"bytes": 2 * data.nbytes}
+    if case == "bandwidth-add":
+        a, b = rand(12 * MIB), rand(12 * MIB)
+        return lambda: a + b, {"bytes": 3 * a.nbytes}
     if case == "allocation-mixed":
         sizes = (1, 16, 128, 1, 64, 16, 128, 1)
 
@@ -268,6 +276,8 @@ def worker(case, args):
             extra = 320
         if case == "allocation-mixed" or case.endswith("-128"):
             extra = 256
+        if case.startswith("bandwidth-"):
+            extra = 192
         if case.startswith("adamw-"):
             extra = 160
         if case.startswith("clip-grad"):

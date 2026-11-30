@@ -1,7 +1,9 @@
 """Query the Windows OpenCL ICD for the physical Iris Xe's performance limits."""
 
+import argparse
 import ctypes as C
 import json
+from time import sleep, time
 
 
 def capabilities():
@@ -69,5 +71,75 @@ def capabilities():
     raise RuntimeError("Physical Iris Xe OpenCL GPU not found")
 
 
+def frequency_samples(count):
+    """Read the driver's resolved clock and throttle flags via Level Zero Sysman."""
+    sysman = C.WinDLL("ze_loader.dll", winmode=0x800)
+    handle, uint = C.c_void_p, C.c_uint32
+
+    class FrequencyState(C.Structure):
+        _fields_ = [("stype", uint), ("next", handle)] + [
+            (name, C.c_double) for name in ("voltage", "request", "tdp", "efficient", "actual")
+        ] + [("throttle", uint)]
+
+    class EnergyCounter(C.Structure):
+        _fields_ = [("microjoules", C.c_uint64), ("microseconds", C.c_uint64)]
+
+    def status_of(method, *args):
+        function = getattr(sysman, method)
+        function.restype = uint
+        return function(*args)
+
+    def query(method, *args):
+        status = status_of(method, *args)
+        if status:
+            raise RuntimeError(f"{method} returned {status:#x}")
+
+    def enumerate_handles(method, *parents):
+        size = uint()
+        query(method, *parents, C.byref(size), None)
+        if not size.value:
+            return []
+        values = (handle * size.value)()
+        query(method, *parents, C.byref(size), values)
+        return [handle(value) for value in values[:size.value]]
+
+    query("zesInit", uint(0))
+    devices = [device for driver in enumerate_handles("zesDriverGet")
+               for device in enumerate_handles("zesDeviceGet", driver)]
+    if len(devices) != 1:
+        raise RuntimeError("Sysman clock sampling requires a single Intel graphics device")
+    device = devices[0]
+    domains = enumerate_handles("zesDeviceEnumFrequencyDomains", device)
+    sensors = enumerate_handles("zesDeviceEnumTemperatureSensors", device)
+    power_domains = enumerate_handles("zesDeviceEnumPowerDomains", device)
+    if len(domains) != 1:
+        raise RuntimeError("Sysman clock sampling requires one unambiguous frequency domain")
+    samples = []
+    for index in range(count):
+        if index:
+            sleep(1)
+        state = FrequencyState(0x1B)  # ZES_STRUCTURE_TYPE_FREQ_STATE
+        query("zesFrequencyGetState", domains[0], C.byref(state))
+        temperatures = []
+        for sensor in sensors:
+            value = C.c_double()
+            query("zesTemperatureGetState", sensor, C.byref(value))
+            temperatures.append(value.value)
+        powers = []
+        for domain in power_domains:
+            counter = EnergyCounter()
+            if not status_of("zesPowerGetEnergyCounter", domain, C.byref(counter)):
+                powers.append({"microjoules": counter.microjoules, "microseconds": counter.microseconds})
+        samples.append({"unix_seconds": time(), "actual_mhz": state.actual, "requested_mhz": state.request,
+                        "tdp_limit_mhz": state.tdp, "throttle_flags": state.throttle,
+                        "temperatures_c": temperatures, "power_domains": powers})
+    return samples
+
+
 if __name__ == "__main__":
-    print(json.dumps(capabilities(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sample-frequency", type=int, default=0, metavar="SECONDS")
+    args = parser.parse_args()
+    if args.sample_frequency < 0:
+        parser.error("sample-frequency must be nonnegative")
+    print(json.dumps(frequency_samples(args.sample_frequency) if args.sample_frequency else capabilities(), indent=2))
