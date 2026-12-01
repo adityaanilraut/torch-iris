@@ -325,14 +325,20 @@ at::Tensor& index_add_inplace(at::Tensor& self, int64_t dim, const at::Tensor& i
     const int64_t d = ndim == 0 ? 0 : at::maybe_wrap_dim(dim, ndim);
     const int64_t idx_len = index.numel();
     if (!idx_len || !source.numel()) return self;
+    const bool is_fp = self.is_floating_point();
+    const float alpha_f = is_fp ? alpha.toFloat() : 0.0f;
+    const cl_long alpha_l = is_fp ? 0 : static_cast<cl_long>(alpha.toLong());
     if (ndim == 0) {
         auto idx_c = packed0(index.reshape({-1}));
         auto src_c = packed0(source.reshape({1}));
         auto work = packed0(self.reshape({1}));
+        if (work.storage().data_ptr().get() == src_c.storage().data_ptr().get()) {
+            src_c = src_c.clone(at::MemoryFormat::Contiguous);
+        }
         auto invalid = at::zeros({1}, self.options().dtype(at::kInt));
         index_add_launch(buf(work), buf(src_c), buf(idx_c), buf(invalid),
                          1, 1, static_cast<cl_ulong>(idx_len), 1,
-                         alpha.toFloat(), alpha.toLong(),
+                         alpha_f, alpha_l,
                          to_vtype(self.scalar_type()), to_vtype(idx_c.scalar_type()));
         TORCH_CHECK_INDEX(!read_scalar_val<int32_t>(invalid), "index_add_ index out of bounds");
         self.copy_(work.squeeze(0));
@@ -348,13 +354,16 @@ at::Tensor& index_add_inplace(at::Tensor& self, int64_t dim, const at::Tensor& i
     for (int64_t i = d + 1; i < ndim; ++i) inner *= self.size(i);
     const bool direct = self.is_contiguous() && self.storage_offset() == 0;
     auto work = direct ? self : packed0(self);
-    const auto src_c = packed0(source);
+    auto src_c = packed0(source);
+    if (work.storage().data_ptr().get() == src_c.storage().data_ptr().get()) {
+        src_c = src_c.clone(at::MemoryFormat::Contiguous);
+    }
     const auto idx_c = packed0(index.reshape({-1}));
     auto invalid = at::zeros({1}, self.options().dtype(at::kInt));
     index_add_launch(buf(work), buf(src_c), buf(idx_c), buf(invalid),
                      static_cast<cl_ulong>(outer), static_cast<cl_ulong>(self.size(d)),
                      static_cast<cl_ulong>(idx_len), static_cast<cl_ulong>(inner),
-                     alpha.toFloat(), alpha.toLong(),
+                     alpha_f, alpha_l,
                      to_vtype(self.scalar_type()), to_vtype(idx_c.scalar_type()));
     TORCH_CHECK_INDEX(!read_scalar_val<int32_t>(invalid), "index_add_ index out of bounds");
     if (!direct) self.copy_(work);
@@ -522,6 +531,8 @@ template <int mode>
 at::Tensor pad2d_mode_bwd_impl(const at::Tensor& grad_output, const at::Tensor& self, at::IntArrayRef padding) {
     check_iris_fp(grad_output, "pad2d_backward");
     check_iris_fp(self, "pad2d_backward");
+    TORCH_CHECK(grad_output.scalar_type() == self.scalar_type(),
+                "Iris pad2d_backward requires grad_output and input dtypes to match");
     const int64_t pl = padding[0], pr = padding[1], pt = padding[2], pb = padding[3];
     const bool is_3d = (self.dim() == 3);
     const int64_t nc = is_3d ? self.size(0) : (self.size(0) * self.size(1));
@@ -610,6 +621,8 @@ at::Tensor run_act_bwd(const at::Tensor& grad_output, const at::Tensor& self_or_
                        cl_int act, float p0, float p1, float p2, bool is_result) {
     check_iris_fp(grad_output, "activation_backward");
     check_iris_fp(self_or_res, "activation_backward");
+    TORCH_CHECK(grad_output.scalar_type() == self_or_res.scalar_type(),
+                "Iris activation_backward requires grad_output and input dtypes to match");
     auto go = packed0(grad_output.expand(self_or_res.sizes()));
     auto x = packed0(self_or_res);
     auto gi = at::empty(self_or_res.sizes(), self_or_res.options());
@@ -754,6 +767,8 @@ std::tuple<at::Tensor, at::Tensor> prelu_kernel_bwd_impl(
     check_iris_fp(grad_output, "_prelu_kernel_backward");
     check_iris_fp(self, "_prelu_kernel_backward");
     check_iris_fp(weight, "_prelu_kernel_backward");
+    TORCH_CHECK(grad_output.scalar_type() == self.scalar_type(),
+                "Iris prelu_backward requires grad_output and input dtypes to match");
     auto dx = at::empty(self.sizes(), self.options());
     auto dw = at::zeros(weight.sizes(), weight.options().dtype(self.scalar_type()));
     if (dx.numel()) {
@@ -913,6 +928,9 @@ at::Tensor max_pool3d_bwd_impl(
     bool /*ceil_mode*/, const at::Tensor& indices) {
     check_iris_fp(grad_output, "max_pool3d_backward");
     check_iris_fp(self, "max_pool3d_backward");
+    TORCH_CHECK(grad_output.scalar_type() == self.scalar_type(),
+                "Iris max_pool3d_backward requires grad_output and input dtypes to match");
+    TORCH_CHECK(indices.scalar_type() == at::kLong, "Iris max_pool3d_backward requires int64 indices");
     const bool is_4d = (self.dim() == 4);
     const int64_t nc = is_4d ? self.size(0) : (self.size(0) * self.size(1));
     const bool is_fp16 = (self.scalar_type() == at::kHalf);
@@ -985,6 +1003,8 @@ at::Tensor avg_pool3d_bwd_impl(
     at::IntArrayRef padding, bool /*ceil_mode*/, bool count_include_pad, std::optional<int64_t> divisor_override) {
     check_iris_fp(grad_output, "avg_pool3d_backward");
     check_iris_fp(self, "avg_pool3d_backward");
+    TORCH_CHECK(grad_output.scalar_type() == self.scalar_type(),
+                "Iris avg_pool3d_backward requires grad_output and input dtypes to match");
     const bool is_4d = (self.dim() == 4);
     const int64_t kd = kernel_size[0], kh = kernel_size.size() > 1 ? kernel_size[1] : kd, kw = kernel_size.size() > 2 ? kernel_size[2] : kh;
     const int64_t sd = stride.empty() ? kd : stride[0], sh = stride.empty() ? kh : (stride.size() > 1 ? stride[1] : sd), sw = stride.empty() ? kw : (stride.size() > 2 ? stride[2] : sh);
@@ -1216,16 +1236,37 @@ at::Tensor& lerp_tensor_out(const at::Tensor& self, const at::Tensor& end, const
     at::native::resize_output(out, res.sizes()); out.copy_(res); return out;
 }
 at::Tensor& lerp_tensor_inplace(at::Tensor& self, const at::Tensor& end, const at::Tensor& weight) {
+    check_iris_fp(self, "lerp_");
+    check_iris_fp(end, "lerp_");
+    check_iris_fp(weight, "lerp_");
     at::assert_no_internal_overlap(self);
+    const auto shape = at::infer_size(at::infer_size(self.sizes(), end.sizes()), weight.sizes());
+    TORCH_CHECK(shape == self.sizes(), "lerp_ cannot change shape");
+    const auto dt = c10::promoteTypes(at::result_type(self, end), weight.scalar_type());
+    if (self.numel() && dt == self.scalar_type() && self.is_contiguous() && self.storage_offset() == 0) {
+        const auto b = packed0(end.to(dt).expand(shape));
+        const auto c = packed0(weight.to(dt).expand(shape));
+        ternary_contiguous_launch(buf(self), buf(self), buf(b), buf(c),
+                                  static_cast<cl_ulong>(self.numel()), 0, 1.0f, dt == at::kHalf);
+        return self;
+    }
     auto res = lerp_tensor_impl(self, end, weight);
-    TORCH_CHECK(res.sizes() == self.sizes(), "lerp_ cannot change shape");
     self.copy_(res);
     return self;
 }
 at::Tensor lerp_scalar_impl(const at::Tensor& self, const at::Tensor& end, const at::Scalar& weight) {
-    auto w = at::empty({}, self.options());
-    w.fill_(weight);
-    return ternary_common(self, end, w, 0, 1.0f);
+    check_iris_fp(self, "lerp");
+    check_iris_fp(end, "lerp");
+    const auto dt = at::result_type(self, end);
+    const auto shape = at::infer_size(self.sizes(), end.sizes());
+    auto out = at::empty(shape, self.options().dtype(dt));
+    if (out.numel()) {
+        const auto a = packed0(self.to(dt).expand(shape));
+        const auto b = packed0(end.to(dt).expand(shape));
+        ternary_contiguous_launch(buf(out), buf(a), buf(b), nullptr,
+                                  static_cast<cl_ulong>(out.numel()), 3, weight.toFloat(), dt == at::kHalf);
+    }
+    return out;
 }
 at::Tensor& lerp_scalar_out(const at::Tensor& self, const at::Tensor& end, const at::Scalar& weight, at::Tensor& out) {
     auto res = lerp_scalar_impl(self, end, weight);

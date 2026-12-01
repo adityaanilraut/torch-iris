@@ -138,11 +138,15 @@ def _bessel(input, order):
         term = term * square / (k * (k + order))
         series = series + term
     z = torch.where(small, 1., magnitude).reciprocal() / 8
-    polynomial = torch.ones_like(z)
-    coefficient = 1.
+    coeffs = []
+    coefficient = 1.0
     for k in range(1, 7):
         coefficient *= ((2 * k - 1)**2 - 4 * order**2) / k
-        polynomial = polynomial + coefficient * z.pow(k)
+        coeffs.append(coefficient)
+    polynomial = z.new_full((), coeffs[-1])
+    for coefficient in reversed(coeffs[:-1]):
+        polynomial = polynomial * z + coefficient
+    polynomial = polynomial * z + 1.0
     exponential = (magnitude - 0.5 * (magnitude.log() + math.log(2 * math.pi))).exp()
     result = torch.where(small, series, exponential * polynomial)
     result = torch.where(magnitude.isinf(), torch.inf, result)

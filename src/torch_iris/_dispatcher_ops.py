@@ -45,7 +45,7 @@ def _shift(left, right, *, arithmetic):
     if not isinstance(left, torch.Tensor):
         left = right.new_full((), left, dtype=dtype)
     if not isinstance(right, torch.Tensor):
-        right = left.new_full((), right, dtype=dtype)
+        right = left.new_full((), right, dtype=torch.int64)
     right = right.to(dtype).long()
     value = left.to(dtype).long()
     if arithmetic:

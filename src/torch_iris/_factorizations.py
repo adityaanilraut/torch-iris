@@ -1,5 +1,7 @@
 """Batched real Jacobi factorizations composed from Iris ATen kernels."""
 
+import functools
+
 import torch
 
 from ._linalg import _check_matrix, _column_major
@@ -10,10 +12,12 @@ _EPS = torch.finfo(torch.float32).eps
 _MAX_SWEEPS = 40
 
 
-def _schedule(width, device):
+@functools.lru_cache(maxsize=64)
+def _schedule_cached(width, device_str):
     """Round-robin matchings. Each sweep rotates every pair exactly once."""
     if width < 2:
         return ()
+    device = torch.device(device_str)
     players = list(range(width + width % 2))
     positions = torch.arange(width, device=device)
     matchings = []
@@ -26,6 +30,10 @@ def _schedule(width, device):
         matchings.append((other, torch.where(positions < other, 1., -1.), positions != other))
         players = [players[0], players[-1], *players[1:-1]]
     return tuple(matchings)
+
+
+def _schedule(width, device):
+    return _schedule_cached(width, str(device))
 
 
 def _rotation(diagonal, cross, other, orientation, enabled):
@@ -147,6 +155,8 @@ def _svd(A, full_matrices=False, compute_uv=True, *, driver=None):
     value = value / scale
     V = _identity(A, width) if compute_uv else empty
     schedule = _schedule(width, A.device)
+    positions = torch.arange(width, device=A.device)
+    off_diag = positions[:, None] != positions
     tolerance = 4 * _EPS
     for _ in range(_MAX_SWEEPS):
         for other, orientation, enabled in schedule:
@@ -168,8 +178,7 @@ def _svd(A, full_matrices=False, compute_uv=True, *, driver=None):
         norm = peak * length
         unit = unit / torch.where(length > 0, length, 1)
         significant = (norm > norm.amax(-1, keepdim=True) * (_EPS * max(m, n))).squeeze(-2)
-        positions = torch.arange(width, device=A.device)
-        check = (positions[:, None] != positions) & significant[..., :, None] & significant[..., None, :]
+        check = off_diag & significant[..., :, None] & significant[..., None, :]
         if (torch.where(check, (unit.mT @ unit).abs(), 0).amax() <= 8 * _EPS).item():
             break
     else:

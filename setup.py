@@ -11,6 +11,7 @@ root = Path(__file__).parent.resolve()
 setup(
     package_dir={"": "src"},
     packages=["torch_iris"],
+    package_data={"torch_iris": ["py.typed"]},
     ext_modules=[
         CppExtension(
             "torch_iris._C",

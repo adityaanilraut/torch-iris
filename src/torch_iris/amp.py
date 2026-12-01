@@ -7,8 +7,14 @@ from torch.amp.grad_scaler import OptState
 class GradScaler(torch.amp.GradScaler):
     """Scale losses on Iris using an FP32 reciprocal and native OpenCL kernels."""
 
-    def __init__(self, init_scale=65536.0, growth_factor=2.0, backoff_factor=0.5,
-                 growth_interval=2000, enabled=True):
+    def __init__(
+        self,
+        init_scale: float = 65536.0,
+        growth_factor: float = 2.0,
+        backoff_factor: float = 0.5,
+        growth_interval: int = 2000,
+        enabled: bool = True,
+    ) -> None:
         super().__init__("iris", init_scale, growth_factor, backoff_factor, growth_interval, enabled)
 
     def unscale_(self, optimizer: torch.optim.Optimizer) -> None:

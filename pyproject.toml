@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "torch-iris"
-version = "0.18.2"
+version = "0.18.3"
 description = "OpenCL PyTorch backend extension for Intel Iris Xe GPUs on 64-bit Windows"
 readme = "README.md"
 license = "Apache-2.0"
@@ -25,7 +25,15 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+test = ["pytest>=8.0"]
+
 [project.urls]
 Homepage = "https://github.com/adityaanilraut/torch-iris"
 Repository = "https://github.com/adityaanilraut/torch-iris"
 Issues = "https://github.com/adityaanilraut/torch-iris/issues"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

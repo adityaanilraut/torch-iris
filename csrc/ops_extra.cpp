@@ -172,6 +172,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> native_batch_norm_backward_impl(
     bool train, double eps, std::array<bool, 3> output_mask) {
     check_iris_fp(grad_out, "batch_norm_backward");
     check_iris_fp(input, "batch_norm_backward");
+    TORCH_CHECK(grad_out.scalar_type() == input.scalar_type(),
+                "Iris batch_norm_backward requires grad_out and input dtypes to match");
     const int64_t N = input.size(0);
     const int64_t C = input.size(1);
     const int64_t S = input.numel() / std::max<int64_t>(1, N * C);
@@ -194,6 +196,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> native_batch_norm_backward_impl(
         var_or_invstd_t = packed0(*running_var);
     }
     const bool stat_fp16 = mean_t.scalar_type() == at::kHalf;
+    TORCH_CHECK(var_or_invstd_t.scalar_type() == mean_t.scalar_type(),
+                "Iris batch_norm_backward requires mean and var/invstd dtypes to match");
     at::Tensor dx, dw, db;
     if (output_mask[0]) dx = at::empty(input.sizes(), input.options());
     if (output_mask[1]) dw = at::empty({C}, input.options().dtype(param_dtype));
@@ -247,6 +251,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> native_group_norm_backward_impl(
     int64_t N, int64_t C, int64_t HxW, int64_t group, std::array<bool, 3> output_mask) {
     check_iris_fp(grad_out, "group_norm_backward");
     check_iris_fp(input, "group_norm_backward");
+    TORCH_CHECK(grad_out.scalar_type() == input.scalar_type() &&
+                mean.scalar_type() == input.scalar_type() &&
+                rstd.scalar_type() == input.scalar_type(),
+                "Iris group_norm_backward requires grad_out, mean, and rstd dtypes to match input");
     const auto g = packed0(grad_out);
     const auto x = packed0(input);
     const auto m = packed0(mean);
@@ -772,15 +780,17 @@ at::Tensor& arange_start_out(const at::Scalar& start, const at::Scalar& end,
     }
     at::native::resize_output(out, {size});
     if (size > 0) {
+        const float start_f = is_fp ? static_cast<float>(start.toDouble()) : 0.0f;
+        const float step_f = is_fp ? static_cast<float>(step.toDouble()) : 0.0f;
+        const cl_long start_l = is_fp ? 0 : static_cast<cl_long>(start.toLong());
+        const cl_long step_l = is_fp ? 0 : static_cast<cl_long>(step.toLong());
         if (out.is_contiguous() && out.storage_offset() == 0) {
             arange_launch(buf(out), static_cast<cl_ulong>(size),
-                          static_cast<float>(start.toDouble()), static_cast<float>(step.toDouble()),
-                          static_cast<cl_long>(start.toLong()), static_cast<cl_long>(step.toLong()), type);
+                          start_f, step_f, start_l, step_l, type);
         } else {
             auto tmp = at::empty({size}, out.options());
             arange_launch(buf(tmp), static_cast<cl_ulong>(size),
-                          static_cast<float>(start.toDouble()), static_cast<float>(step.toDouble()),
-                          static_cast<cl_long>(start.toLong()), static_cast<cl_long>(step.toLong()), type);
+                          start_f, step_f, start_l, step_l, type);
             out.copy_(tmp);
         }
     }
@@ -1091,12 +1101,22 @@ void fused_adam_common(
         if (!p.numel()) continue;
 
         at::Tensor step_t = state_steps[i];
+        cl_mem step_buf = nullptr;
+        cl_ulong step_off = 0;
+        float bc1_scalar = 1.0f;
+        float bc2_sqrt_scalar = 1.0f;
         if (step_t.device().is_cpu()) {
-            step_t = step_t.to(p.device(), at::kFloat);
-        } else if (step_t.scalar_type() != at::kFloat) {
-            step_t = step_t.to(at::kFloat);
+            const double step_val = step_t.item<double>();
+            bc1_scalar = static_cast<float>(1.0 - std::pow(beta1, step_val));
+            bc2_sqrt_scalar = static_cast<float>(std::sqrt(1.0 - std::pow(beta2, step_val)));
+        } else {
+            if (step_t.scalar_type() != at::kFloat) {
+                step_t = step_t.to(at::kFloat);
+            }
+            step_t = step_t.contiguous();
+            step_buf = buf(step_t);
+            step_off = static_cast<cl_ulong>(step_t.storage_offset());
         }
-        step_t = step_t.contiguous();
 
         const auto meas = amsgrad ? max_exp_avg_sqs[i] : at::Tensor{};
         if (amsgrad) check_iris_fp32(meas, "_fused_adam_");
@@ -1116,15 +1136,16 @@ void fused_adam_common(
         const bool meas_copyback = amsgrad && !dense && !meas.is_contiguous();
         const auto meas_w = meas_copyback ? meas.contiguous() : meas;
         fused_adam_step(buf(p_w), buf(g_w), buf(ea_w), buf(eas_w), buf(meas_w),
-                        buf(step_t), lr_buf, buf(gs_t), buf(fi_t),
+                        step_buf, lr_buf, buf(gs_t), buf(fi_t),
                         static_cast<cl_ulong>(p_w.storage_offset()),
                         static_cast<cl_ulong>(g_w.storage_offset()),
                         static_cast<cl_ulong>(ea_w.storage_offset()),
                         static_cast<cl_ulong>(eas_w.storage_offset()),
                         meas_w.defined() ? static_cast<cl_ulong>(meas_w.storage_offset()) : 0,
-                        static_cast<cl_ulong>(step_t.storage_offset()),
+                        step_off,
                         static_cast<cl_ulong>(p_w.numel()),
                         lr_val, static_cast<float>(beta1), static_cast<float>(beta2),
+                        bc1_scalar, bc2_sqrt_scalar,
                         static_cast<float>(weight_decay), static_cast<float>(eps),
                         amsgrad, maximize, decoupled_wd);
         if (!p_c) p.copy_(p_w);

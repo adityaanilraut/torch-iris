@@ -135,19 +135,17 @@ def _deform_conv(input, weight, offset, mask, bias, stride_h, stride_w, pad_h, p
     offset_width = channels // offset_groups
     taps = kh * kw
     offs = offset.float().reshape(n, offset_groups, taps, 2, oh, ow)
-    masks = mask.float().reshape(n, offset_groups, taps, oh, ow) if use_mask else None
     source = input.float().reshape(n * offset_groups, offset_width, h, w)
-    cols = []
-    for tap in range(taps):
-        ty, tx = divmod(tap, kw)
-        yy = ((y + (ty * dilation_h + 0.5) + offs[:, :, tap, 0]) * (2.0 / h) - 1)
-        xx = ((x + (tx * dilation_w + 0.5) + offs[:, :, tap, 1]) * (2.0 / w) - 1)
-        grid = torch.stack((xx, yy), -1).reshape(n * offset_groups, oh, ow, 2)
-        sample = F.grid_sample(source, grid, align_corners=False).reshape(n, offset_groups, offset_width, oh, ow)
-        if use_mask:
-            sample = sample * masks[:, :, tap, None]
-        cols.append(sample.reshape(n, channels, oh, ow))
-    columns = torch.stack(cols, dim=2).reshape(n, groups, group_width * taps, oh * ow)
+    ty = torch.arange(kh, device=input.device, dtype=torch.float32)[:, None].expand(kh, kw).reshape(1, 1, taps, 1, 1)
+    tx = torch.arange(kw, device=input.device, dtype=torch.float32)[None, :].expand(kh, kw).reshape(1, 1, taps, 1, 1)
+    yy = (y + (ty * dilation_h + 0.5) + offs[:, :, :, 0]) * (2.0 / h) - 1.0
+    xx = (x + (tx * dilation_w + 0.5) + offs[:, :, :, 1]) * (2.0 / w) - 1.0
+    grid = torch.stack((xx, yy), dim=-1).reshape(n * offset_groups, taps * oh, ow, 2)
+    sampled = F.grid_sample(source, grid, align_corners=False).reshape(n, offset_groups, offset_width, taps, oh, ow)
+    if use_mask:
+        masks = mask.float().reshape(n, offset_groups, 1, taps, oh, ow)
+        sampled = sampled * masks
+    columns = sampled.reshape(n, groups, group_width * taps, oh * ow)
     filters = weight.float().reshape(groups, output_channels // groups, group_width * taps)
     output = (filters @ columns).reshape(n, output_channels, oh, ow)
     return (output + bias.float()[None, :, None, None]).to(dtype)

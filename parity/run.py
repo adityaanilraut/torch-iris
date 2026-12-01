@@ -47,8 +47,20 @@ def adapters():
     # Windows PowerShell 5.1 does not have ConvertTo-Json -AsArray.
     if Path(shell).stem.lower() == "powershell":
         command = "@(" + command.split(" | ConvertTo-Json")[0] + ") | ConvertTo-Json -Compress"
-    info = json.loads(subprocess.check_output([shell, "-NoProfile", "-Command", command], text=True))
-    return info if isinstance(info, list) else [info]
+    try:
+        raw = subprocess.check_output(
+            [shell, "-NoProfile", "-Command", command],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        if not raw:
+            return []
+        info = json.loads(raw)
+    except (subprocess.SubprocessError, json.JSONDecodeError, OSError):
+        return []
+    if isinstance(info, list):
+        return [row for row in info if isinstance(row, dict)]
+    return [info] if isinstance(info, dict) else []
 
 
 def torch_metadata():
@@ -149,7 +161,7 @@ def run_iris(output, reference_path, wheel, scope, execute):
         if (meta["torch"].split("+", 1)[0] != "2.12.1" or not meta["cuda_build"]
                 or not meta["nvidia_smi"]):
             raise RuntimeError("CUDA reference is missing its build or physical GPU driver information")
-    nvidia_visible = any("nvidia" in row["Name"].lower() for row in iris["windows_display_adapters"])
+    nvidia_visible = any("nvidia" in (row.get("Name") or "").lower() for row in iris["windows_display_adapters"])
     cuda_status = "untested" if nvidia_visible else "hardware_blocked"
 
     results = []

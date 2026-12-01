@@ -140,10 +140,10 @@ def _nan_to_num(input, nan=None, posinf=None, neginf=None):
         return input.clone()
     dtype = input.dtype
     finite = torch.finfo(dtype)
-    value = input.float()
-    value = torch.where(value.isnan(), 0 if nan is None else nan, value)
-    value = torch.where(input.float() == torch.inf, finite.max if posinf is None else posinf, value)
-    value = torch.where(input.float() == -torch.inf, finite.min if neginf is None else neginf, value)
+    src = input.float()
+    value = torch.where(src.isnan(), 0 if nan is None else nan, src)
+    value = torch.where(src == torch.inf, finite.max if posinf is None else posinf, value)
+    value = torch.where(src == -torch.inf, finite.min if neginf is None else neginf, value)
     return value.to(dtype)
 
 

@@ -790,9 +790,6 @@ __kernel void grid_sampler_2d_bwd(
     float ix = 0.0f, iy = 0.0f;
     if (interp_mode == 2) {
         if (padding_mode == 2) {
-            ix = gs_compute_coord_grad(gx, IW, 2, align_corners, &gix_mult);
-            iy = gs_compute_coord_grad(gy, IH, 2, align_corners, &giy_mult);
-            // Undo border clamp inside gs_compute_coord_grad? No, reflect stays within [min_v, max_v], handle directly:
             float m_x = 1.0f, m_y = 1.0f;
             float ux = gs_unnormalize_grad(gx, IW, align_corners, &m_x);
             float uy = gs_unnormalize_grad(gy, IH, align_corners, &m_y);
@@ -1116,6 +1113,7 @@ __kernel void max_pool3d_bwd_kernel(
     const ulong idhw = (ulong)ID * IH * IW;
     const ulong nc = gid / odhw;
     const long idx = indices[gid];
+    if (idx < 0 || (ulong)idx >= idhw) return;
     const float g = read_float(grad_out, gid, fp16 != 0);
     atomic_add_f32(grad_in_f32 + nc * idhw + (ulong)idx, g);
 }
@@ -1355,14 +1353,14 @@ __kernel void ternary_contiguous_kernel(
     __global float* out, __global const float* a, __global const float* b, __global const float* c,
     ulong length, int op, float alpha, int fp16
 ) {
-    // op: 0=lerp(a, b, c), 1=addcmul(a, b, c, alpha), 2=addcdiv(a, b, c, alpha)
+    // op: 0=lerp(a, b, c), 1=addcmul(a, b, c, alpha), 2=addcdiv(a, b, c, alpha), 3=lerp(a, b, alpha)
     const ulong i = get_global_id(0);
     if (i >= length) return;
     const float va = read_float(a, i, fp16 != 0);
     const float vb = read_float(b, i, fp16 != 0);
-    const float vc = read_float(c, i, fp16 != 0);
+    const float vc = (op == 3) ? alpha : read_float(c, i, fp16 != 0);
     float res = 0.0f;
-    if (op == 0) {
+    if (op == 0 || op == 3) {
         res = (fabs(vc) < 0.5f) ? fma(vc, vb - va, va) : (vb - (vb - va) * (1.0f - vc));
     } else if (op == 1) {
         res = fma(alpha * vb, vc, va);

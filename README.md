@@ -33,7 +33,7 @@ With the environment above and the x64 MSVC toolchain loaded, build from the rep
 ```powershell
 & $iris -m pip install setuptools wheel
 & $iris -m pip wheel --no-build-isolation --no-deps --wheel-dir dist .
-& $iris -m pip install --force-reinstall --no-deps dist\torch_iris-0.18.2-cp312-cp312-win_amd64.whl
+& $iris -m pip install --force-reinstall --no-deps dist\torch_iris-0.18.3-cp312-cp312-win_amd64.whl
 ```
 
 ## Quick Start
@@ -165,7 +165,7 @@ Install `pytest` (and `torchvision` for vision tests) in your environment and ru
 & $iris -m pytest -p no:cacheprovider -q tests
 
 # Run standalone parity scopes against the built wheel
-$wheel = 'dist\torch_iris-0.18.2-cp312-cp312-win_amd64.whl'
+$wheel = 'dist\torch_iris-0.18.3-cp312-cp312-win_amd64.whl'
 foreach ($scope in 'forward', 'training', 'operators') {
     & $iris -m parity.run iris --scope $scope --wheel $wheel --output "parity-$scope.json"
     if ($LASTEXITCODE -ne 0) { throw "Parity failed for $scope" }
@@ -176,7 +176,7 @@ The hosted Windows job builds, installs, and imports the wheel and publishes its
 
 Run `& $iris -m parity.benchmark --cpu-threads 4 --output benchmark.json` for synchronized FP32 measurements of matrix multiplication, MLP and CNN training steps, causal attention, and a matrix multiplication with input and output copies included.
 
-Use the [bottleneck benchmark notebook](parity/torch_iris_bottleneck_benchmark.ipynb) for serial comparisons across 0.17.0, 0.18.0, 0.18.1, and 0.18.2 with Windows memory monitoring and OpenCL command profiling. The [0.18.2 performance report](docs/performance-0.18.2.md) and [hardware roofline](docs/hardware-0.18.2.md) record the workloads, measured results, and remaining limits. See the [0.18.2 release notes](docs/release-0.18.2.md) for changes.
+Use the [bottleneck benchmark notebook](parity/torch_iris_bottleneck_benchmark.ipynb) for serial comparisons across 0.17.0, 0.18.0, 0.18.1, and 0.18.2 with Windows memory monitoring and OpenCL command profiling. The [0.18.2 performance report](docs/performance-0.18.2.md) and [hardware roofline](docs/hardware-0.18.2.md) record the workloads, measured results, and remaining limits. See the [0.18.3 release notes](docs/release-0.18.3.md) for the latest changes.
 
 | Workload | Exercised scope | Executable coverage |
 | --- | --- | --- |

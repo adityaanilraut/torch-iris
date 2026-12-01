@@ -42,8 +42,8 @@ class CNN(nn.Module):
 
 def train(model, loader, criterion, optimizer, device):
     model.train()
-    total_loss = 0.0
-    correct = 0
+    total_loss = torch.zeros((), device=device, dtype=torch.float32)
+    correct = torch.zeros((), device=device, dtype=torch.int64)
     total = 0
 
     for images, labels in loader:
@@ -57,28 +57,27 @@ def train(model, loader, criterion, optimizer, device):
         optimizer.step()
 
         batch_size = labels.size(0)
-        total_loss += loss.item() * batch_size
-        # Iris requires a floating-point input for this reduction.
-        correct += (outputs.argmax(dim=1) == labels).float().sum().item()
+        total_loss = total_loss + loss.detach() * batch_size
+        correct = correct + (outputs.detach().argmax(dim=1) == labels).sum()
         total += batch_size
 
-    return total_loss / total, correct / total
+    return total_loss.item() / total, correct.item() / total
 
 
 @torch.no_grad()
 def evaluate(model, loader, device):
     model.eval()
-    correct = 0
+    correct = torch.zeros((), device=device, dtype=torch.int64)
     total = 0
 
     for images, labels in loader:
         images = images.to(device)
         labels = labels.to(device)
         predictions = model(images).argmax(dim=1)
-        correct += (predictions == labels).float().sum().item()
+        correct = correct + (predictions == labels).sum()
         total += labels.size(0)
 
-    return correct / total
+    return correct.item() / total
 
 
 def training_state(device):

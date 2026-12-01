@@ -1,22 +1,24 @@
 """ATen model kernels composed from Iris tensor operations."""
 
+import functools
 import math
 
 import torch
+from torch._decomp import decompositions as _decompositions
 
 
+@functools.lru_cache(maxsize=None)
 def _decompose(name):
-    def run(*args, **kwargs):
-        from torch._decomp import decompositions
-
-        return getattr(decompositions, name)(*args, **kwargs)
-
-    return run
+    return getattr(_decompositions, name)
 
 
 def _write_out(destination, value):
-    if destination.device != value.device or destination.dtype != value.dtype:
-        raise RuntimeError("out tensor must match the result device and dtype")
+    if destination.device != value.device:
+        raise RuntimeError("out tensor must match the result device")
+    if destination.dtype != value.dtype:
+        if not torch.can_cast(value.dtype, destination.dtype):
+            raise RuntimeError(f"result type {value.dtype} can't be cast to the desired output type {destination.dtype}")
+        value = value.to(destination.dtype)
     if destination.shape != value.shape:
         destination.resize_(value.shape)
     return destination.copy_(value)
@@ -57,9 +59,12 @@ def _col2im(input, output_size, kernel_size, dilation, padding, stride):
 def _bce(input, target, weight=None, reduction=1):
     if input.shape != target.shape or input.dtype != target.dtype:
         raise RuntimeError("binary_cross_entropy expects matching input and target shapes and dtypes")
-    for name, value in (("input", input), ("target", target)):
-        if not ((value >= 0) & (value <= 1)).all().item():
-            raise RuntimeError(f"all elements of {name} should be between 0 and 1")
+    if input.numel():
+        invalid = ~(((input >= 0) & (input <= 1)) & ((target >= 0) & (target <= 1)))
+        if invalid.any().item():
+            if not ((input >= 0) & (input <= 1)).all().item():
+                raise RuntimeError("all elements of input should be between 0 and 1")
+            raise RuntimeError("all elements of target should be between 0 and 1")
     return _decompose("binary_cross_entropy")(input, target, weight, reduction)
 
 
@@ -153,26 +158,18 @@ def _embedding_bag(weight, indices, offsets, scale_grad_by_freq=False, mode=0, s
     bags = offsets.numel() - int(include_last_offset)
     if bags < 0 or (bags == 0 and indices.numel()):
         raise RuntimeError("embedding_bag requires offsets for the supplied indices")
-    if offsets.numel() and (
-        offsets[0].item() != 0
-        or offsets[-1].item() > indices.numel()
-        or (offsets[1:] < offsets[:-1]).any().item()
-    ):
-        raise RuntimeError("embedding_bag offsets must start at zero and be sorted within the index range")
+    if offsets.numel():
+        bad = (offsets[0] != 0) | (offsets[-1] > indices.numel())
+        if offsets.numel() > 1:
+            bad = bad | (offsets[1:] < offsets[:-1]).any()
+        if bad.item():
+            raise RuntimeError("embedding_bag offsets must start at zero and be sorted within the index range")
     if not indices.numel():
         sizes = offsets.new_zeros((bags,))
         best = offsets.new_zeros((bags, weight.size(1))) if mode == 2 else sizes.clone()
         return weight.new_zeros((bags, weight.size(1))), indices.new_empty((0,)), sizes, best
-    positions = torch.arange(indices.numel(), device=indices.device)
-    left = torch.zeros_like(positions)
-    right = torch.full_like(positions, bags)
-    for _ in range(bags.bit_length()):
-        mid = (left + right).div(2, rounding_mode="trunc").clamp(max=bags - 1)
-        advance = offsets.gather(0, mid) <= positions
-        active = left < right
-        left = torch.where(active & advance, mid + 1, left)
-        right = torch.where(active & ~advance, mid, right)
-    offset2bag = left - 1
+    positions = torch.arange(indices.numel(), device=indices.device, dtype=dtype)
+    offset2bag = torch.searchsorted(offsets[:bags], positions, right=True).to(dtype) - 1
     valid = (indices != padding_idx)
     size = _bag_add(valid.to(dtype), offset2bag, bags)
     rows = weight.index_select(0, indices).float()

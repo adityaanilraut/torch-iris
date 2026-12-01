@@ -42,18 +42,21 @@ def _embedding_renorm(input, indices, max_norm, norm_type):
 def _weight_norm(v, g, dim=0):
     dim %= v.ndim
     axes = [axis for axis in range(v.ndim) if axis != dim]
-    norm = torch.linalg.vector_norm(v.float(), dim=axes, keepdim=True) if axes else v.float().abs()
-    return (v.float() * (g.float() / norm)).to(v.dtype), norm
+    vf = v.float()
+    norm = torch.linalg.vector_norm(vf, dim=axes, keepdim=True) if axes else vf.abs()
+    return (vf * (g.float() / norm)).to(v.dtype), norm
 
 
 def _weight_norm_backward(grad, v, g, norms, dim):
     dim %= v.ndim
     axes = [axis for axis in range(v.ndim) if axis != dim]
-    product = grad.float() * v.float()
+    gf = grad.float()
+    vf = v.float()
+    product = gf * vf
     dot = product.sum(axes, keepdim=True) if axes else product
-    normalized = v.float() / norms
+    normalized = vf / norms
     grad_g = dot / norms
-    grad_v = (grad.float() - normalized * grad_g) * (g.float() / norms)
+    grad_v = (gf - normalized * grad_g) * (g.float() / norms)
     return grad_v.to(v.dtype), grad_g.to(g.dtype)
 
 

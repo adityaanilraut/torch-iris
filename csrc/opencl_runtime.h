@@ -116,6 +116,11 @@ void embedding_gradient(cl_mem output, cl_mem grad, cl_mem index, cl_ulong lengt
                         cl_ulong index_offset, cl_ulong index_stride, cl_ulong grad_offset,
                         cl_ulong grad_row, cl_ulong grad_column, cl_ulong count, cl_ulong width,
                         cl_long padding, ValueType index_type, bool scale, bool fp16, cl_mem bounds);
+void embedding_gradient_scatter(cl_mem output_f32, cl_mem grad, cl_mem index, cl_mem counts,
+                                cl_ulong weights, cl_ulong index_offset, cl_ulong index_stride,
+                                cl_ulong grad_offset, cl_ulong grad_row, cl_ulong grad_column,
+                                cl_ulong count, cl_ulong width, cl_long padding,
+                                ValueType index_type, bool scale, bool grad_fp16);
 void tensor_where(cl_mem output, cl_mem condition, cl_mem left, cl_mem right, cl_ulong length,
                   cl_ulong output_offset, cl_ulong condition_offset, cl_ulong left_offset,
                   cl_ulong right_offset, std::span<const cl_ulong> geometry, ValueType type);
@@ -410,8 +415,14 @@ void fused_adam_step(cl_mem param, cl_mem grad, cl_mem exp_avg, cl_mem exp_avg_s
                      cl_mem state_step, cl_mem lr_ptr, cl_mem grad_scale, cl_mem found_inf,
                      cl_ulong p_off, cl_ulong g_off, cl_ulong ea_off, cl_ulong eas_off, cl_ulong meas_off,
                      cl_ulong step_off, cl_ulong length,
-                     float lr_scalar, float beta1, float beta2, float weight_decay, float eps,
+                     float lr_scalar, float beta1, float beta2, float bc1_scalar, float bc2_sqrt_scalar,
+                     float weight_decay, float eps,
                      bool amsgrad, bool maximize, bool decoupled_wd);
+void dropout_forward_launch(cl_mem output, cl_mem mask, cl_mem input, cl_ulong length,
+                            cl_ulong in_offset, cl_ulong seed, cl_ulong start,
+                            float keep_prob, float scale, bool fp16);
+void dropout_backward_launch(cl_mem output, cl_mem grad, cl_mem mask, cl_ulong length,
+                             cl_ulong grad_offset, cl_ulong mask_offset, float scale, bool fp16);
 std::pair<std::uint64_t, std::uint64_t> reserve_rng_blocks(std::uint64_t blocks);
 
 void matrix_multiply(
@@ -432,6 +443,7 @@ void random_fill(cl_mem output, cl_ulong length, cl_ulong offset, std::span<cons
                  bool fp16);
 void synchronize();
 std::int64_t new_stream();
+std::int64_t pool_stream();
 std::int64_t current_stream() noexcept;
 std::int64_t exchange_stream(std::int64_t stream);
 void synchronize_stream(std::int64_t stream);

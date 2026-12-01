@@ -297,6 +297,35 @@ __kernel void ln_forward_fast(
     const bool ih = in_fp16 != 0;
     const bool ph = param_fp16 != 0;
     const ulong base = row * (ulong)width;
+    if (width <= 2048) {
+        float vals[16];
+        int count = 0;
+        float sum = 0.0f;
+        for (int j = (int)lane; j < width; j += (int)wg) {
+            const float v = read_float(input, in_off + base + j, ih);
+            vals[count++] = v;
+            sum += v;
+        }
+        const float mu = wg_sum_128(smem, lane, sum) / (float)width;
+        float sq = 0.0f;
+        for (int k = 0; k < count; ++k) {
+            const float d = vals[k] - mu;
+            sq = fma(d, d, sq);
+        }
+        const float rstd = rsqrt(wg_sum_128(smem, lane, sq) / (float)width + eps);
+        if (lane == 0) {
+            write_float(mean_out, m_off + row, mu, ih);
+            write_float(rstd_out, r_off + row, rstd, ih);
+        }
+        int k = 0;
+        for (int j = (int)lane; j < width; j += (int)wg) {
+            const float xhat = (vals[k++] - mu) * rstd;
+            const float w = weight ? read_float(weight, w_off + j, ph) : 1.0f;
+            const float b = bias ? read_float(bias, b_off + j, ph) : 0.0f;
+            write_float(output, out_off + base + j, fma(xhat, w, b), ih);
+        }
+        return;
+    }
     float sum = 0.0f;
     for (int j = (int)lane; j < width; j += (int)wg) sum += read_float(input, in_off + base + j, ih);
     const float mu = wg_sum_128(smem, lane, sum) / (float)width;
@@ -333,6 +362,30 @@ __kernel void ln_grad_input_fast(
     const ulong base = row * (ulong)width;
     const float mu = read_float(mean_buf, m_off + row, ih);
     const float rstd = read_float(rstd_buf, r_off + row, ih);
+    if (width <= 2048) {
+        float cx[16];
+        float cdy[16];
+        int count = 0;
+        float s1 = 0.0f;
+        float s2 = 0.0f;
+        for (int j = (int)lane; j < width; j += (int)wg) {
+            const float xhat = (read_float(input, in_off + base + j, ih) - mu) * rstd;
+            const float dy_w = read_float(grad, g_off + base + j, ih) * (weight ? read_float(weight, w_off + j, ph) : 1.0f);
+            cx[count] = xhat;
+            cdy[count] = dy_w;
+            ++count;
+            s1 += dy_w;
+            s2 = fma(dy_w, xhat, s2);
+        }
+        const float c1 = wg_sum_128(smem, lane, s1) / (float)width;
+        const float c2 = wg_sum_128(smem, lane, s2) / (float)width;
+        int k = 0;
+        for (int j = (int)lane; j < width; j += (int)wg) {
+            write_float(dx, dx_off + base + j, (cdy[k] - c1 - cx[k] * c2) * rstd, ih);
+            ++k;
+        }
+        return;
+    }
     float s1 = 0.0f;
     float s2 = 0.0f;
     for (int j = (int)lane; j < width; j += (int)wg) {
@@ -357,23 +410,40 @@ __kernel void ln_grad_affine_fast(
     ulong dw_off, ulong db_off, ulong g_off, ulong in_off, ulong m_off, ulong r_off,
     int rows, int width, int in_fp16, int param_fp16
 ) {
-    const int col = get_global_id(0);
-    if (col >= width) return;
+    __local float sw_s[16][16];
+    __local float sb_s[16][16];
+    const uint lx = get_local_id(0);
+    const uint ly = get_local_id(1);
+    const int col = (int)get_group_id(0) * 16 + (int)lx;
     const bool ih = in_fp16 != 0;
     const bool ph = param_fp16 != 0;
     float sb = 0.0f;
     float sw = 0.0f;
-    for (int r = 0; r < rows; ++r) {
-        const ulong i = (ulong)r * width + col;
-        const float g = read_float(grad, g_off + i, ih);
-        sb += g;
-        if (dw) {
-            const float xhat = (read_float(input, in_off + i, ih) - read_float(mean_buf, m_off + r, ih)) * read_float(rstd_buf, r_off + r, ih);
-            sw = fma(g, xhat, sw);
+    if (col < width) {
+        for (int r = (int)ly; r < rows; r += 16) {
+            const ulong i = (ulong)r * (ulong)width + (ulong)col;
+            const float g = read_float(grad, g_off + i, ih);
+            sb += g;
+            if (dw) {
+                const float xhat = (read_float(input, in_off + i, ih) - read_float(mean_buf, m_off + r, ih)) *
+                                   read_float(rstd_buf, r_off + r, ih);
+                sw = fma(g, xhat, sw);
+            }
         }
     }
-    if (dw) write_float(dw, dw_off + col, sw, ph);
-    if (db) write_float(db, db_off + col, sb, ph);
+    sw_s[ly][lx] = sw;
+    sb_s[ly][lx] = sb;
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (ly < 8) { sw_s[ly][lx] += sw_s[ly + 8][lx]; sb_s[ly][lx] += sb_s[ly + 8][lx]; }
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (ly < 4) { sw_s[ly][lx] += sw_s[ly + 4][lx]; sb_s[ly][lx] += sb_s[ly + 4][lx]; }
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (ly < 2) { sw_s[ly][lx] += sw_s[ly + 2][lx]; sb_s[ly][lx] += sb_s[ly + 2][lx]; }
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (ly == 0 && col < width) {
+        if (dw) write_float(dw, dw_off + col, sw_s[0][lx] + sw_s[1][lx], ph);
+        if (db) write_float(db, db_off + col, sb_s[0][lx] + sb_s[1][lx], ph);
+    }
 }
 
 __kernel void rms_norm_forward_fp32(
@@ -436,16 +506,30 @@ __kernel void rms_norm_grad_weight_fp32(
     ulong dw_off, ulong g_off, ulong in_off,
     int rows, int width, int in_fp16, int param_fp16
 ) {
-    const int col = get_global_id(0);
-    if (col >= width) return;
+    __local float sw_s[16][16];
+    const uint lx = get_local_id(0);
+    const uint ly = get_local_id(1);
+    const int col = (int)get_group_id(0) * 16 + (int)lx;
     const bool ih = in_fp16 != 0;
     const bool ph = param_fp16 != 0;
     float sw = 0.0f;
-    for (int r = 0; r < rows; ++r) {
-        const ulong i = (ulong)r * width + col;
-        sw = fma(read_float(grad, g_off + i, ih), read_float(input, in_off + i, ih) * rstd_buf[r], sw);
+    if (col < width) {
+        for (int r = (int)ly; r < rows; r += 16) {
+            const ulong i = (ulong)r * (ulong)width + (ulong)col;
+            sw = fma(read_float(grad, g_off + i, ih), read_float(input, in_off + i, ih) * rstd_buf[r], sw);
+        }
     }
-    write_float(dw, dw_off + col, sw, ph);
+    sw_s[ly][lx] = sw;
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (ly < 8) sw_s[ly][lx] += sw_s[ly + 8][lx];
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (ly < 4) sw_s[ly][lx] += sw_s[ly + 4][lx];
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (ly < 2) sw_s[ly][lx] += sw_s[ly + 2][lx];
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (ly == 0 && col < width) {
+        write_float(dw, dw_off + col, sw_s[0][lx] + sw_s[1][lx], ph);
+    }
 }
 
 __kernel void adaptive_avg_pool2d_1x1(
@@ -1088,6 +1172,7 @@ __kernel void random_int_kernel(
 ) {
     const ulong block = get_global_id(0);
     const uint4 bits = philox(seed, start + block);
+    const uint4 bits_hi = (range > 0x100000000UL) ? philox(seed ^ 0x9e3779b97f4a7c15UL, start + block) : (uint4)(0u);
     for (uint lane = 0; lane < 4 && block * 4 + lane < length; ++lane) {
         const ulong idx = block * 4 + lane;
         const ulong dst = offset + reduction_offset(idx, geometry, 0, rank);
@@ -1096,7 +1181,7 @@ __kernel void random_int_kernel(
         if (range <= 0x100000000UL) {
             sample = (ulong)r32 % range;
         } else {
-            const uint r32_hi = lane == 0 ? bits.y : lane == 1 ? bits.z : lane == 2 ? bits.w : bits.x;
+            const uint r32_hi = lane == 0 ? bits_hi.x : lane == 1 ? bits_hi.y : lane == 2 ? bits_hi.z : bits_hi.w;
             sample = (((ulong)r32_hi << 32) | (ulong)r32) % range;
         }
         const long val = as_long((ulong)low + sample);
@@ -1161,6 +1246,32 @@ __kernel void fused_sgd_fp32(
     param[p_off + i] = fma(-lr, g, p);
 }
 
+__kernel void fused_sgd_fp32_vec4(
+    __global float* param, __global float* grad, __global float* mom_buf,
+    __global const float* lr_ptr, __global const float* grad_scale, __global const float* found_inf,
+    ulong p_off, ulong g_off, ulong m_off, ulong vectors,
+    float weight_decay, float momentum, float lr_scalar, float dampening,
+    uint nesterov, uint maximize, uint is_first_step, uint has_mom, uint has_lr_ptr
+) {
+    const ulong i = get_global_id(0);
+    if (i >= vectors || (found_inf && found_inf[0] != 0.0f)) return;
+    const float lr = has_lr_ptr ? lr_ptr[0] : lr_scalar;
+    float4 g = vload4(i, grad + g_off);
+    if (grad_scale) {
+        g /= (float4)(grad_scale[0]);
+        vstore4(g, i, grad + g_off);
+    }
+    if (maximize) g = -g;
+    const float4 p = vload4(i, param + p_off);
+    if (weight_decay != 0.0f) g = fma((float4)(weight_decay), p, g);
+    if (has_mom && momentum != 0.0f) {
+        const float4 buf = is_first_step ? g : fma((float4)(momentum), vload4(i, mom_buf + m_off), (1.0f - dampening) * g);
+        vstore4(buf, i, mom_buf + m_off);
+        g = nesterov ? fma((float4)(momentum), buf, g) : buf;
+    }
+    vstore4(fma((float4)(-lr), g, p), i, param + p_off);
+}
+
 __kernel void fused_adam_fp32(
     __global float* param, __global float* grad,
     __global float* exp_avg, __global float* exp_avg_sq, __global float* max_exp_avg_sq,
@@ -1168,18 +1279,22 @@ __kernel void fused_adam_fp32(
     __global const float* grad_scale, __global const float* found_inf,
     ulong p_off, ulong g_off, ulong ea_off, ulong eas_off, ulong meas_off, ulong step_off,
     ulong length,
-    float lr_scalar, float beta1, float beta2, float weight_decay, float eps,
+    float lr_scalar, float beta1, float beta2, float bc1_scalar, float bc2_sqrt_scalar,
+    float weight_decay, float eps,
     uint amsgrad, uint maximize, uint decoupled_wd, uint has_lr_ptr
 ) {
     if (found_inf && found_inf[0] != 0.0f) return;
     const ulong i = get_global_id(0);
     if (i >= length) return;
     const float lr = has_lr_ptr ? lr_ptr[0] : lr_scalar;
-    const float step = state_step[step_off];
-    const float bc1 = 1.0f - pow(beta1, step);
-    const float bc2 = 1.0f - pow(beta2, step);
+    float bc1 = bc1_scalar;
+    float bc2_sqrt = bc2_sqrt_scalar;
+    if (state_step) {
+        const float step = state_step[step_off];
+        bc1 = 1.0f - pow(beta1, step);
+        bc2_sqrt = sqrt(1.0f - pow(beta2, step));
+    }
     const float step_size = lr / bc1;
-    const float bc2_sqrt = sqrt(bc2);
 
     float p = param[p_off + i];
     float g = grad[g_off + i];
@@ -1218,15 +1333,21 @@ __kernel void fused_adam_fp32_vec4(
     __global const float* state_step, __global const float* lr_ptr,
     __global const float* grad_scale, __global const float* found_inf,
     ulong p_off, ulong g_off, ulong ea_off, ulong eas_off, ulong step_off, ulong vectors,
-    float lr_scalar, float beta1, float beta2, float weight_decay, float eps,
+    float lr_scalar, float beta1, float beta2, float bc1_scalar, float bc2_sqrt_scalar,
+    float weight_decay, float eps,
     uint maximize, uint decoupled_wd
 ) {
     const ulong i = get_global_id(0);
     if (i >= vectors || (found_inf && found_inf[0] != 0.0f)) return;
     const float lr = lr_ptr ? lr_ptr[0] : lr_scalar;
-    const float step = state_step[step_off];
-    const float step_size = lr / (1.0f - pow(beta1, step));
-    const float bc2_sqrt = sqrt(1.0f - pow(beta2, step));
+    float bc1 = bc1_scalar;
+    float bc2_sqrt = bc2_sqrt_scalar;
+    if (state_step) {
+        const float step = state_step[step_off];
+        bc1 = 1.0f - pow(beta1, step);
+        bc2_sqrt = sqrt(1.0f - pow(beta2, step));
+    }
+    const float step_size = lr / bc1;
 
     float4 p = vload4(i, param + p_off);
     float4 g = vload4(i, grad + g_off);

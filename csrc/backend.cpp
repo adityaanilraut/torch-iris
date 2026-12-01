@@ -154,7 +154,8 @@ public:
     }
 
     c10::Stream getStreamFromGlobalPool(c10::Device device, bool = false) const override {
-        return getNewStream(device);
+        check_device(device);
+        return c10::Stream(c10::Stream::UNSAFE, iris_device(), pool_stream());
     }
 
     c10::Stream exchangeStream(c10::Stream stream) const override {
@@ -978,17 +979,44 @@ T read_scalar(const at::Tensor& input) {
 
 at::Scalar local_scalar(const at::Tensor& input) {
     TORCH_CHECK(input.numel() == 1, "Iris item() requires a single element");
+    const bool neg = input.is_neg();
     switch (value_type(input.scalar_type())) {
-        case ValueType::Float: return read_scalar<float>(input);
-        case ValueType::Long: return read_scalar<int64_t>(input);
+        case ValueType::Float: {
+            const auto v = read_scalar<float>(input);
+            return neg ? -v : v;
+        }
+        case ValueType::Long: {
+            const auto v = read_scalar<int64_t>(input);
+            return neg ? -v : v;
+        }
         case ValueType::Bool: return read_scalar<uint8_t>(input) != 0;
         case ValueType::Byte: return read_scalar<uint8_t>(input);
-        case ValueType::Char: return read_scalar<int8_t>(input);
-        case ValueType::Short: return read_scalar<int16_t>(input);
-        case ValueType::BFloat: return static_cast<float>(read_scalar<c10::BFloat16>(input));
-        case ValueType::Complex: return read_scalar<c10::complex<float>>(input);
-        case ValueType::Int: return read_scalar<int32_t>(input);
-        case ValueType::Half: return static_cast<float>(read_scalar<c10::Half>(input));
+        case ValueType::Char: {
+            const auto v = read_scalar<int8_t>(input);
+            return neg ? static_cast<int8_t>(-v) : v;
+        }
+        case ValueType::Short: {
+            const auto v = read_scalar<int16_t>(input);
+            return neg ? static_cast<int16_t>(-v) : v;
+        }
+        case ValueType::BFloat: {
+            const auto v = static_cast<float>(read_scalar<c10::BFloat16>(input));
+            return neg ? -v : v;
+        }
+        case ValueType::Complex: {
+            auto v = read_scalar<c10::complex<float>>(input);
+            if (input.is_conj()) v = std::conj(v);
+            if (neg) v = -v;
+            return v;
+        }
+        case ValueType::Int: {
+            const auto v = read_scalar<int32_t>(input);
+            return neg ? -v : v;
+        }
+        case ValueType::Half: {
+            const auto v = static_cast<float>(read_scalar<c10::Half>(input));
+            return neg ? -v : v;
+        }
     }
     TORCH_INTERNAL_ASSERT(false);
 }
@@ -999,19 +1027,23 @@ public:
         : c10::GeneratorImpl(iris_device(), dispatch_keys), seed_(seed_val), offset_(0) {}
 
     void set_current_seed(std::uint64_t seed) override {
+        const std::lock_guard lock(state_mutex_);
         seed_ = seed;
         offset_ = 0;
     }
 
     void set_offset(std::uint64_t offset) override {
+        const std::lock_guard lock(state_mutex_);
         offset_ = offset;
     }
 
     std::uint64_t get_offset() const override {
+        const std::lock_guard lock(state_mutex_);
         return offset_;
     }
 
     std::uint64_t current_seed() const override {
+        const std::lock_guard lock(state_mutex_);
         return seed_;
     }
 
@@ -1026,20 +1058,32 @@ public:
                     new_state.dtype() == c10::ScalarType::Byte && new_state.numel() == 16,
                     "Iris generator state must be a contiguous 16-byte CPU uint8 tensor");
         const auto* data = static_cast<const std::uint8_t*>(new_state.data());
-        std::memcpy(&seed_, data, 8);
-        std::memcpy(&offset_, data + 8, 8);
+        std::uint64_t new_seed = 0;
+        std::uint64_t new_offset = 0;
+        std::memcpy(&new_seed, data, 8);
+        std::memcpy(&new_offset, data + 8, 8);
+        const std::lock_guard lock(state_mutex_);
+        seed_ = new_seed;
+        offset_ = new_offset;
     }
 
     c10::intrusive_ptr<c10::TensorImpl> get_state() const override {
         auto state = at::empty({16}, at::TensorOptions().dtype(at::kByte).device(at::kCPU));
         auto* data = state.data_ptr<std::uint8_t>();
-        std::memcpy(data, &seed_, 8);
-        std::memcpy(data + 8, &offset_, 8);
+        std::uint64_t cur_seed = 0;
+        std::uint64_t cur_offset = 0;
+        {
+            const std::lock_guard lock(state_mutex_);
+            cur_seed = seed_;
+            cur_offset = offset_;
+        }
+        std::memcpy(data, &cur_seed, 8);
+        std::memcpy(data + 8, &cur_offset, 8);
         return state.getIntrusivePtr();
     }
 
     std::pair<std::uint64_t, std::uint64_t> reserve(std::uint64_t blocks) {
-        const std::lock_guard lock(mutex_);
+        const std::lock_guard lock(state_mutex_);
         TORCH_CHECK(offset_ <= std::numeric_limits<std::uint64_t>::max() - blocks,
                     "Iris RNG counter exhausted");
         const auto start = offset_;
@@ -1049,12 +1093,14 @@ public:
 
 protected:
     c10::GeneratorImpl* clone_impl() const override {
+        const std::lock_guard lock(state_mutex_);
         auto* copy = new IrisGeneratorImpl(seed_);
         copy->offset_ = offset_;
         return copy;
     }
 
 private:
+    mutable std::mutex state_mutex_;
     std::uint64_t seed_;
     std::uint64_t offset_;
 };
@@ -2165,6 +2211,32 @@ at::Tensor embedding_backward(const at::Tensor& grad, const at::Tensor& indices,
     }
     const auto index = indices.reshape({-1});
     const auto source = grad.reshape({index.numel(), width});
+    const bool use_scatter = (index.numel() > 4096 && weights >= 8) ||
+                             (weights >= 128 && index.numel() >= 64 && output.numel() >= 65536);
+    if (use_scatter) {
+        at::Tensor counts;
+        if (scale) {
+            counts = make_output({weights}, at::kInt);
+        }
+        if (fp16) {
+            auto acc = make_output({weights, width}, at::kFloat);
+            embedding_gradient_scatter(buffer(acc), buffer(source), buffer(index),
+                                       counts.defined() ? buffer(counts) : nullptr,
+                                       weights, index.storage_offset(), index.stride(0),
+                                       source.storage_offset(), source.stride(0), source.stride(1),
+                                       index.numel(), width, padding,
+                                       value_type(index.scalar_type()), scale, true);
+            cast_fp32_fp16_contiguous(buffer(output), buffer(acc), output.numel(), 0, 0, true);
+        } else {
+            embedding_gradient_scatter(buffer(output), buffer(source), buffer(index),
+                                       counts.defined() ? buffer(counts) : nullptr,
+                                       weights, index.storage_offset(), index.stride(0),
+                                       source.storage_offset(), source.stride(0), source.stride(1),
+                                       index.numel(), width, padding,
+                                       value_type(index.scalar_type()), scale, false);
+        }
+        return output;
+    }
     // The bounds pass is most useful when only a small fraction of rows are touched.
     // Cap the index count to limit repeated scans of long, interleaved duplicate runs.
     at::Tensor bounds;
@@ -2229,16 +2301,40 @@ std::tuple<at::Tensor, at::Tensor> dropout(const at::Tensor& input, double proba
         fill_scalar(mask, true);
         return {input, mask};
     }
-    auto mask = at::empty_like(input);
-    bernoulli(mask, 1.0 - probability, std::nullopt);
-    auto output = multiply_tensor(input, mask);
-    multiply_scalar_inplace(output, probability == 1.0 ? 0.0 : 1.0 / (1.0 - probability));
-    return {output, mask.to(at::kBool)};
+    auto output = make_output(input.sizes(), input.scalar_type());
+    auto mask = make_output(input.sizes(), at::kBool);
+    if (!input.numel()) {
+        return {output, mask};
+    }
+    const auto src = input.is_contiguous() ? input : input.contiguous();
+    const auto blocks = static_cast<std::uint64_t>((input.numel() + 3) / 4);
+    const auto [seed, start] = reserve_rng_blocks_impl(blocks, std::nullopt);
+    const float keep_prob = static_cast<float>(1.0 - probability);
+    const float scale = probability == 1.0 ? 0.0f : static_cast<float>(1.0 / (1.0 - probability));
+    dropout_forward_launch(buffer(output), buffer(mask), buffer(src),
+                           static_cast<cl_ulong>(input.numel()),
+                           static_cast<cl_ulong>(src.storage_offset()),
+                           seed, start, keep_prob, scale, input.scalar_type() == at::kHalf);
+    return {output, mask};
 }
 
 at::Tensor dropout_backward(const at::Tensor& grad, const at::Tensor& mask, double scale) {
-    auto output = multiply_tensor(grad, mask.to(grad.scalar_type()));
-    return multiply_scalar_inplace(output, scale);
+    check_operand(grad);
+    check_device(mask.device());
+    TORCH_CHECK(mask.scalar_type() == at::kBool, "Iris dropout_backward expects a boolean mask");
+    TORCH_CHECK(grad.sizes() == mask.sizes(), "Iris dropout_backward requires matching grad and mask shapes");
+    auto output = make_output(grad.sizes(), grad.scalar_type());
+    if (!grad.numel()) {
+        return output;
+    }
+    const auto g = grad.is_contiguous() ? grad : grad.contiguous();
+    const auto m = mask.is_contiguous() ? mask : mask.contiguous();
+    dropout_backward_launch(buffer(output), buffer(g), buffer(m),
+                            static_cast<cl_ulong>(grad.numel()),
+                            static_cast<cl_ulong>(g.storage_offset()),
+                            static_cast<cl_ulong>(m.storage_offset()),
+                            static_cast<float>(scale), grad.scalar_type() == at::kHalf);
+    return output;
 }
 
 at::Tensor nonzero_indices(const at::Tensor& input) {
@@ -2565,10 +2661,21 @@ at::Tensor masked_fill_scalar(const at::Tensor& input, const at::Tensor& mask, c
 }
 
 at::Tensor& masked_fill_scalar_inplace(at::Tensor& input, const at::Tensor& mask, const at::Scalar& value) {
+    check_device(input.device());
+    check_device(mask.device());
+    TORCH_CHECK(mask.scalar_type() == at::kBool, "masked_fill_ expects a boolean mask");
     at::assert_no_internal_overlap(input);
-    auto result = masked_fill_scalar(input, mask, value);
-    TORCH_CHECK(result.sizes() == input.sizes(), "Iris masked_fill_ cannot change the destination shape");
-    copy_tensor(input, result);
+    const auto shape = at::infer_size(input.sizes(), mask.sizes());
+    TORCH_CHECK(shape == input.sizes(), "Iris masked_fill_ cannot change the destination shape");
+    auto scalar = make_output({}, input.scalar_type());
+    fill_scalar(scalar, value);
+    if (input.numel() && input.storage().data_ptr().get() != mask.storage().data_ptr().get()) {
+        run_where(mask, scalar, input, input);
+        return input;
+    }
+    if (input.numel()) {
+        copy_tensor(input, where_tensor(mask, scalar, input));
+    }
     return input;
 }
 
@@ -2669,8 +2776,30 @@ at::Tensor& binary_alpha_out(
 }
 
 at::Tensor& subtract_inplace(at::Tensor& left, const at::Tensor& right, const at::Scalar& alpha) {
+    check_device(left.device());
+    TORCH_CHECK(!alpha.isBoolean() && !alpha.isComplex(), "Iris sub requires a real numeric alpha");
+    at::assert_no_internal_overlap(left);
+    if (!supported_float(left.scalar_type())) {
+        at::assert_no_partial_overlap(left, right);
+        return write_inplace(left, subtract_tensor(left, right, alpha));
+    }
+    check_operand(left);
+    if (right.device().is_cpu() && right.dim() == 0) {
+        run_strided(Elementwise::AddScalar, left, left, left, -right.item().toFloat() * alpha.toFloat());
+        return left;
+    }
+    check_operand(right);
     at::assert_no_partial_overlap(left, right);
-    return write_inplace(left, subtract_tensor(left, right, alpha));
+    if (left.scalar_type() != right.scalar_type()) {
+        copy_tensor(left, subtract_tensor(left, right, alpha));
+    } else if (left.scalar_type() == at::kFloat && left.sizes() == right.sizes() && packed(left) && packed(right)) {
+        elementwise(Elementwise::Add, buffer(left), buffer(left), buffer(right),
+                    left.numel(), -alpha.toFloat());
+    } else {
+        const auto expanded = at::expand_inplace(left, right, "sub_");
+        run_strided(Elementwise::Subtract, left, left, *expanded, alpha.toFloat());
+    }
+    return left;
 }
 
 at::Tensor& pow_scalar_out(const at::Tensor& input, const at::Scalar& exponent, at::Tensor& out) {
@@ -2688,6 +2817,18 @@ at::Tensor& clamp_out(const at::Tensor& input, const std::optional<at::Scalar>& 
 
 at::Tensor& clamp_inplace(at::Tensor& input, const std::optional<at::Scalar>& lower,
                          const std::optional<at::Scalar>& upper) {
+    check_device(input.device());
+    at::assert_no_internal_overlap(input);
+    TORCH_CHECK(lower || upper, "torch.clamp: At least one of 'min' or 'max' must not be None");
+    TORCH_CHECK((!lower || !lower->isComplex()) && (!upper || !upper->isComplex()),
+                "clamp is not supported for complex types");
+    if (supported_float(input.scalar_type())) {
+        check_operand(input);
+        const auto inf = std::numeric_limits<float>::infinity();
+        run_strided(Elementwise::Clamp, input, input, input,
+                    lower ? lower->toFloat() : -inf, upper ? upper->toFloat() : inf);
+        return input;
+    }
     return write_inplace(input, clamp_tensor(input, lower, upper));
 }
 
@@ -2721,11 +2862,34 @@ at::Tensor& clamp_max_scalar_inplace(at::Tensor& input, const at::Scalar& upper)
 
 at::Tensor masked_fill_tensor(const at::Tensor& input, const at::Tensor& mask, const at::Tensor& value) {
     TORCH_CHECK(value.dim() == 0, "masked_fill_ only supports a 0-dimensional value tensor");
+    if (value.device() == input.device()) {
+        const auto cast_val = value.scalar_type() == input.scalar_type() ? value : value.to(input.scalar_type());
+        return where_tensor(mask, cast_val, input);
+    }
     return masked_fill_scalar(input, mask, value.item());
 }
 
 at::Tensor& masked_fill_tensor_inplace(at::Tensor& input, const at::Tensor& mask, const at::Tensor& value) {
     TORCH_CHECK(value.dim() == 0, "masked_fill_ only supports a 0-dimensional value tensor");
+    if (value.device() == input.device()) {
+        check_device(input.device());
+        check_device(mask.device());
+        TORCH_CHECK(mask.scalar_type() == at::kBool, "masked_fill_ expects a boolean mask");
+        at::assert_no_internal_overlap(input);
+        const auto shape = at::infer_size(input.sizes(), mask.sizes());
+        TORCH_CHECK(shape == input.sizes(), "Iris masked_fill_ cannot change the destination shape");
+        const auto cast_val = value.scalar_type() == input.scalar_type() ? value : value.to(input.scalar_type());
+        const auto* dst_ptr = input.storage().data_ptr().get();
+        if (input.numel() && dst_ptr != mask.storage().data_ptr().get() &&
+            dst_ptr != cast_val.storage().data_ptr().get()) {
+            run_where(mask, cast_val, input, input);
+            return input;
+        }
+        if (input.numel()) {
+            copy_tensor(input, where_tensor(mask, cast_val, input));
+        }
+        return input;
+    }
     return masked_fill_scalar_inplace(input, mask, value.item());
 }
 

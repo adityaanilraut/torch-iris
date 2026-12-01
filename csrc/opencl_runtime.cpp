@@ -12,9 +12,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -39,8 +43,8 @@ namespace {
     X(clCreateBuffer) X(clReleaseMemObject) X(clGetMemObjectInfo) \
     X(clEnqueueWriteBuffer) X(clEnqueueReadBuffer) X(clEnqueueCopyBuffer) \
     X(clEnqueueFillBuffer) X(clEnqueueNDRangeKernel) \
-    X(clCreateProgramWithSource) X(clBuildProgram) \
-    X(clGetProgramBuildInfo) X(clReleaseProgram) \
+    X(clCreateProgramWithSource) X(clCreateProgramWithBinary) X(clBuildProgram) \
+    X(clGetProgramInfo) X(clGetProgramBuildInfo) X(clReleaseProgram) \
     X(clCreateKernel) X(clSetKernelArg) X(clGetKernelWorkGroupInfo) X(clReleaseKernel)
 
 struct OpenCL {
@@ -188,8 +192,27 @@ struct CacheHash {
 
 struct ActiveBuffer {
     CacheKey key;
+    std::size_t requested_bytes;
     bool cross_queue;
 };
+
+std::size_t bucket_allocation_size(std::size_t bytes, std::size_t max_alloc) noexcept {
+    if (bytes == 0) return 0;
+    std::size_t align = 512;
+    if (bytes <= 4096) {
+        align = 512;
+    } else if (bytes <= 65536) {
+        align = 4096;
+    } else if (bytes <= (1ULL << 20)) {
+        align = 65536;
+    } else {
+        align = std::max<std::size_t>(65536, std::bit_floor(bytes) >> 4);
+    }
+    const std::size_t rounded = ((bytes + align - 1) / align) * align;
+    if (rounded < bytes) return bytes;
+    if (max_alloc > 0 && rounded > max_alloc) return bytes;
+    return rounded;
+}
 
 struct QueueState {
     Queue handle;
@@ -393,6 +416,152 @@ struct MatmulTile {
     std::optional<bool> supported = std::nullopt;
 };
 
+constexpr char kProgramCacheMagic[8] = {'I', 'R', 'C', 'L', '0', '1', '\0', '\0'};
+
+bool kernel_cache_enabled() noexcept {
+    const char* env = std::getenv("TORCH_IRIS_KERNEL_CACHE");
+    if (!env || !*env) return true;
+    return !(std::strcmp(env, "0") == 0 || std::strcmp(env, "false") == 0 || std::strcmp(env, "FALSE") == 0);
+}
+
+struct Hash128 {
+    std::uint64_t h1 = 14695981039346656037ULL;
+    std::uint64_t h2 = 1099511628211ULL ^ 0x9e3779b97f4a7c15ULL;
+
+    void update(const void* data, std::size_t len) noexcept {
+        const auto* bytes = static_cast<const unsigned char*>(data);
+        for (std::size_t i = 0; i < len; ++i) {
+            h1 ^= bytes[i];
+            h1 *= 1099511628211ULL;
+            h2 ^= static_cast<std::uint64_t>(bytes[i]) + 0x9e3779b97f4a7c15ULL + (h2 << 6) + (h2 >> 2);
+        }
+    }
+
+    void update(std::string_view text) noexcept {
+        update(text.data(), text.size());
+        const unsigned char sep = 0xFF;
+        update(&sep, 1);
+    }
+
+    std::string hex() const {
+        char buf[33];
+        std::snprintf(buf, sizeof(buf), "%016llx%016llx",
+                      static_cast<unsigned long long>(h1),
+                      static_cast<unsigned long long>(h2));
+        return buf;
+    }
+};
+
+std::vector<std::filesystem::path> program_cache_candidates(
+    const Device& dev, std::string_view options, std::span<const char* const> sources) {
+    Hash128 hash;
+    hash.update(dev.name);
+    hash.update(dev.driver_version);
+    hash.update(options);
+    for (const char* chunk : sources) {
+        if (chunk) hash.update(std::string_view(chunk));
+    }
+    const std::string filename = "iris_" + hash.hex() + ".clbin";
+    std::vector<std::filesystem::path> paths;
+    auto push_dir = [&](const char* base, bool append_subdir) {
+        if (!base || !*base) return;
+        std::filesystem::path dir(base);
+        if (append_subdir) dir = dir / "torch-iris" / "ocl-cache";
+        const auto candidate = dir / filename;
+        if (std::find(paths.begin(), paths.end(), candidate) == paths.end()) {
+            paths.push_back(candidate);
+        }
+    };
+    if (const char* override_dir = std::getenv("TORCH_IRIS_CACHE_DIR"); override_dir && *override_dir) {
+        push_dir(override_dir, false);
+        return paths;
+    }
+    push_dir(std::getenv("LOCALAPPDATA"), true);
+    push_dir(std::getenv("TEMP"), true);
+    return paths;
+}
+
+Program try_load_cached_program(cl_context ctx, cl_device_id gpu,
+                                const std::vector<std::filesystem::path>& candidates) noexcept {
+    try {
+        for (const auto& path : candidates) {
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(path, ec)) continue;
+            std::ifstream in(path, std::ios::binary | std::ios::ate);
+            if (!in) continue;
+            const auto file_size = in.tellg();
+            if (file_size <= static_cast<std::streamoff>(sizeof(kProgramCacheMagic) + sizeof(std::uint64_t))) continue;
+            in.seekg(0, std::ios::beg);
+            char magic[sizeof(kProgramCacheMagic)] = {};
+            std::uint64_t bin_size = 0;
+            in.read(magic, sizeof(magic));
+            in.read(reinterpret_cast<char*>(&bin_size), sizeof(bin_size));
+            if (!in || std::memcmp(magic, kProgramCacheMagic, sizeof(magic)) != 0) continue;
+            const auto expected = static_cast<std::uint64_t>(file_size) - sizeof(magic) - sizeof(bin_size);
+            if (bin_size == 0 || bin_size != expected || bin_size > (256ULL << 20)) continue;
+            std::vector<unsigned char> binary(static_cast<std::size_t>(bin_size));
+            in.read(reinterpret_cast<char*>(binary.data()), static_cast<std::streamsize>(bin_size));
+            if (!in) continue;
+            const unsigned char* bin_ptr = binary.data();
+            const std::size_t len = binary.size();
+            cl_int bin_status = CL_SUCCESS;
+            cl_int status = CL_SUCCESS;
+            Program prog(cl().clCreateProgramWithBinary(ctx, 1, &gpu, &len, &bin_ptr, &bin_status, &status));
+            if (status != CL_SUCCESS || bin_status != CL_SUCCESS || !prog) continue;
+            if (cl().clBuildProgram(prog.get(), 1, &gpu, nullptr, nullptr, nullptr) == CL_SUCCESS) {
+                return prog;
+            }
+        }
+    } catch (...) {
+        // Cache read errors are non-fatal; fall back to compiling from source.
+    }
+    return {};
+}
+
+void try_save_cached_program(cl_program prog, const std::vector<std::filesystem::path>& candidates) noexcept {
+    try {
+        std::size_t bin_size = 0;
+        if (cl().clGetProgramInfo(prog, CL_PROGRAM_BINARY_SIZES, sizeof(bin_size), &bin_size, nullptr) != CL_SUCCESS ||
+            bin_size == 0 || bin_size > (256ULL << 20)) {
+            return;
+        }
+        std::vector<unsigned char> binary(bin_size);
+        unsigned char* bin_ptr = binary.data();
+        if (cl().clGetProgramInfo(prog, CL_PROGRAM_BINARIES, sizeof(bin_ptr), &bin_ptr, nullptr) != CL_SUCCESS) {
+            return;
+        }
+        const auto pid = GetCurrentProcessId();
+        for (const auto& path : candidates) {
+            std::error_code ec;
+            std::filesystem::create_directories(path.parent_path(), ec);
+            if (ec) continue;
+            auto tmp_path = path;
+            tmp_path += "." + std::to_string(pid) + ".tmp";
+            {
+                std::ofstream out(tmp_path, std::ios::binary | std::ios::trunc);
+                if (!out) continue;
+                const std::uint64_t sz = static_cast<std::uint64_t>(binary.size());
+                out.write(kProgramCacheMagic, sizeof(kProgramCacheMagic));
+                out.write(reinterpret_cast<const char*>(&sz), sizeof(sz));
+                out.write(reinterpret_cast<const char*>(binary.data()),
+                          static_cast<std::streamsize>(binary.size()));
+                out.flush();
+                if (!out) {
+                    out.close();
+                    std::filesystem::remove(tmp_path, ec);
+                    continue;
+                }
+            }
+            if (MoveFileExW(tmp_path.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+                return;
+            }
+            std::filesystem::remove(tmp_path, ec);
+        }
+    } catch (...) {
+        // Cache write errors are non-fatal.
+    }
+}
+
 class Runtime {
 public:
     std::size_t external_buffer_size(cl_mem buffer) const {
@@ -425,13 +594,14 @@ public:
     }
 
     cl_mem error_flag_buffer() noexcept {
-        pending_nll_error_check_ = true;
+        error_flag_queue_.store(current_queue_id, std::memory_order_relaxed);
+        pending_nll_error_check_.store(true, std::memory_order_release);
         return error_flag_.get();
     }
 
     void check_async_errors() {
         const std::lock_guard lock(mutex_);
-        if (!pending_nll_error_check_) {
+        if (!pending_nll_error_check_.load(std::memory_order_acquire)) {
             return;
         }
         check_async_errors_locked(queue_at(current_queue_id).handle.get());
@@ -475,8 +645,9 @@ public:
 
     cl_mem allocate_tensor(std::size_t bytes) {
         check_allocation_limit(bytes);
+        const std::size_t bucket = bucket_allocation_size(bytes, static_cast<std::size_t>(device().max_allocation));
         const std::lock_guard lock(mutex_);
-        const CacheKey key{bytes, current_queue_id};
+        const CacheKey key{bucket, current_queue_id};
         if (++cache_requests_ % 64 == 0 && (stats_.cached_bytes >= large_buffer || cache_budget_ < cache_limit) &&
             GetTickCount64() - last_cache_sample_ms_ >= 250) {
             adjust_cache_budget_locked();
@@ -485,26 +656,26 @@ public:
         if (const auto existing = cached_.find(key); existing != cached_.end()) {
             buffer = std::move(existing->second);
             cached_.erase(existing);
-            stats_.cached_bytes -= bytes;
+            stats_.cached_bytes -= bucket;
             ++stats_.reuses;
         } else {
-            if (bytes >= large_buffer) {
+            if (bucket >= large_buffer) {
                 adjust_cache_budget_locked();
             }
             cl_int status = CL_SUCCESS;
-            buffer.reset(cl().clCreateBuffer(context_.get(), CL_MEM_READ_WRITE, bytes, nullptr, &status));
+            buffer.reset(cl().clCreateBuffer(context_.get(), CL_MEM_READ_WRITE, bucket, nullptr, &status));
             if (status != CL_SUCCESS && (is_oom_status(status) || status == CL_INVALID_BUFFER_SIZE)) {
                 if (!cached_.empty() || !pending_.empty()) {
                     reclaim_cache_locked();
                     status = CL_SUCCESS;
-                    buffer.reset(cl().clCreateBuffer(context_.get(), CL_MEM_READ_WRITE, bytes, nullptr, &status));
+                    buffer.reset(cl().clCreateBuffer(context_.get(), CL_MEM_READ_WRITE, bucket, nullptr, &status));
                 }
             }
             if (status != CL_SUCCESS) {
                 if (is_oom_status(status) || status == CL_INVALID_BUFFER_SIZE) {
                     TORCH_CHECK_WITH(
                         OutOfMemoryError, false,
-                        "Iris OpenCL out of memory allocating ", format_bytes(bytes),
+                        "Iris OpenCL out of memory allocating ", format_bytes(bucket),
                         " on ", device().name, " (", cl_error_name(status), ", ", status,
                         "; allocated=", format_bytes(stats_.allocated_bytes),
                         ", cached=", format_bytes(stats_.cached_bytes),
@@ -516,7 +687,7 @@ public:
             }
             ++stats_.allocations;
         }
-        active_.emplace(buffer.get(), ActiveBuffer{key, false});
+        active_.emplace(buffer.get(), ActiveBuffer{key, bytes, false});
         stats_.allocated_bytes += bytes;
         stats_.peak_allocated_bytes = std::max(stats_.peak_allocated_bytes, stats_.allocated_bytes);
         stats_.peak_reserved_bytes = std::max(stats_.peak_reserved_bytes, stats_.allocated_bytes + stats_.cached_bytes);
@@ -532,7 +703,7 @@ public:
         }
         const auto entry = active->second;
         active_.erase(active);
-        stats_.allocated_bytes -= entry.key.bytes;
+        stats_.allocated_bytes -= entry.requested_bytes;
         // Reuse on the allocating queue is ordered after all earlier commands there.
         // Cross-queue buffers are released to OpenCL, which retains command references.
         if (!entry.cross_queue && entry.key.bytes <= cache_budget_ - stats_.cached_bytes) {
@@ -604,37 +775,71 @@ public:
         return static_cast<std::int64_t>(queues_.size() - 1);
     }
 
+    std::int64_t pool_queue() {
+        constexpr std::size_t kPoolSize = 4;
+        const std::lock_guard lock(mutex_);
+        if (pool_queues_.size() < kPoolSize) {
+            queues_.push_back({make_queue()});
+            const auto id = static_cast<std::int64_t>(queues_.size() - 1);
+            pool_queues_.push_back(id);
+            return id;
+        }
+        const auto id = pool_queues_[pool_next_ % pool_queues_.size()];
+        ++pool_next_;
+        return id;
+    }
+
     void check_queue(std::int64_t id) {
         const std::lock_guard lock(mutex_);
         (void)queue_at(id);
     }
 
     void synchronize_queue(std::int64_t id) {
+        cl_command_queue handle = nullptr;
+        std::uint64_t target_gen = 0;
+        {
+            const std::lock_guard lock(mutex_);
+            auto& queue = queue_at(id);
+            handle = queue.handle.get();
+            target_gen = queue.generation;
+        }
+        check(cl().clFinish(handle), "finish queue");
         const std::lock_guard lock(mutex_);
         auto& queue = queue_at(id);
-        check(cl().clFinish(queue.handle.get()), "finish queue");
-        queue.completed_generation = queue.generation;
+        queue.completed_generation = std::max(queue.completed_generation, target_gen);
         reap_transfers();
-        if (pending_nll_error_check_) {
+        if (pending_nll_error_check_.load(std::memory_order_acquire)) {
             check_async_errors_locked(queue.handle.get());
         }
     }
 
     void synchronize_all() {
-        const std::lock_guard lock(mutex_);
-        for (const auto& queue : queues_) {
-            if (queue.completed_generation != queue.generation) {
-                check(cl().clFlush(queue.handle.get()), "flush queue");
+        struct DirtyQueue {
+            std::size_t index;
+            cl_command_queue handle;
+            std::uint64_t generation;
+        };
+        std::vector<DirtyQueue> dirty;
+        {
+            const std::lock_guard lock(mutex_);
+            for (std::size_t i = 0; i < queues_.size(); ++i) {
+                const auto& queue = queues_[i];
+                if (queue.completed_generation != queue.generation) {
+                    check(cl().clFlush(queue.handle.get()), "flush queue");
+                    dirty.push_back({i, queue.handle.get(), queue.generation});
+                }
             }
         }
-        for (auto& queue : queues_) {
-            if (queue.completed_generation != queue.generation) {
-                check(cl().clFinish(queue.handle.get()), "finish queue");
-                queue.completed_generation = queue.generation;
-            }
+        for (const auto& item : dirty) {
+            check(cl().clFinish(item.handle), "finish queue");
+        }
+        const std::lock_guard lock(mutex_);
+        for (const auto& item : dirty) {
+            auto& queue = queues_[item.index];
+            queue.completed_generation = std::max(queue.completed_generation, item.generation);
         }
         reap_transfers();
-        if (pending_nll_error_check_) {
+        if (pending_nll_error_check_.load(std::memory_order_acquire)) {
             check_async_errors_locked(queues_.front().handle.get());
         }
     }
@@ -713,30 +918,42 @@ public:
     template <typename Transfer>
     void transfer(const void* host, std::size_t bytes, bool non_blocking, cl_mem tensor,
                   std::string_view action, Transfer copy) {
+        cl_command_queue blocking_handle = nullptr;
+        {
+            const std::lock_guard lock(mutex_);
+            auto& queue = queue_at(current_queue_id);
+            note_buffer_locked(tensor, current_queue_id);
+            reap_transfers();
+            const auto pinned = non_blocking ? find_pinned(host, bytes) : nullptr;
+            if (pinned) {
+                // Reserve ownership before submission so a C++ allocation failure cannot
+                // leave an outstanding transfer referring to freed host memory.
+                pending_.push_back({{}, pinned});
+                cl_event event = nullptr;
+                const auto status = copy(queue.handle.get(), CL_FALSE, &event);
+                if (status != CL_SUCCESS) {
+                    pending_.pop_back();
+                    check(status, action);
+                }
+                pending_.back().event.reset(event);
+                check(cl().clFlush(queue.handle.get()), "flush async transfer");
+                ++queue.generation;
+                return;
+            }
+            blocking_handle = queue.handle.get();
+        }
+        check(copy(blocking_handle, CL_TRUE, nullptr), action);
         const std::lock_guard lock(mutex_);
         auto& queue = queue_at(current_queue_id);
-        note_buffer_locked(tensor, current_queue_id);
-        reap_transfers();
-        const auto pinned = non_blocking ? find_pinned(host, bytes) : nullptr;
-        if (pinned) {
-            // Reserve ownership before submission so a C++ allocation failure cannot
-            // leave an outstanding transfer referring to freed host memory.
-            pending_.push_back({{}, pinned});
-            cl_event event = nullptr;
-            const auto status = copy(queue.handle.get(), CL_FALSE, &event);
-            if (status != CL_SUCCESS) {
-                pending_.pop_back();
-                check(status, action);
-            }
-            pending_.back().event.reset(event);
-            check(cl().clFlush(queue.handle.get()), "flush async transfer");
-        } else {
-            check(copy(queue.handle.get(), CL_TRUE, nullptr), action);
-            if (pending_nll_error_check_ && action == "download buffer") {
-                check_async_errors_locked(queue.handle.get());
-            }
-        }
         ++queue.generation;
+        if (pending_nll_error_check_.load(std::memory_order_acquire) && action == "download buffer") {
+            check_async_errors_locked(queue.handle.get());
+        }
+    }
+
+    Buffer make_ro_host_buffer(const void* host, std::size_t bytes) {
+        if (!bytes) return {};
+        return Buffer(allocate(bytes, const_cast<void*>(host)));
     }
 
     template <typename... Args>
@@ -909,6 +1126,36 @@ public:
         });
     }
 
+    bool run_matmul_sg8_split_k(cl_mem output, MatrixView left, MatrixView right, cl_ulong batches,
+                                cl_ulong rows, cl_ulong columns, cl_ulong inner, bool fp16) {
+        bool launched = false;
+        submit("matmul_split_k", [&](cl_command_queue queue) -> cl_int {
+            auto& tile = fp16 ? sg8_half_f32out_matmul_ : sg8_matmul_;
+            if (!supports_matmul_tile(tile)) {
+                return CL_SUCCESS;
+            }
+            launched = true;
+            const std::size_t local[] = {tile.group_width, tile.group_height, 1};
+            const std::size_t size[] = {
+                static_cast<std::size_t>(columns / tile.output_width) * local[0],
+                static_cast<std::size_t>(rows / tile.output_height) * local[1],
+                static_cast<std::size_t>(batches)
+            };
+            const auto status = enqueue(queue, tile.name, size, local,
+                                        output, left.buffer, right.buffer, static_cast<cl_mem>(nullptr),
+                                        rows, columns, inner,
+                                        left.offset, left.batch_stride, left.row_stride, left.column_stride,
+                                        right.offset, right.batch_stride, right.row_stride, right.column_stride,
+                                        static_cast<cl_ulong>(0), static_cast<cl_ulong>(0), static_cast<cl_ulong>(0),
+                                        1.0f, 0.0f);
+            if (status == CL_SUCCESS) {
+                tile.submission_count.fetch_add(1, std::memory_order_relaxed);
+            }
+            return status;
+        });
+        return launched;
+    }
+
     bool supports_packed_int8_matmul() {
         if (!device().packed_signed_dot) return false;
         const std::lock_guard lock(mutex_);
@@ -1021,13 +1268,23 @@ private:
     }
 
     void reap_transfers() {
-        const auto removed = std::erase_if(pending_, [](const PendingTransfer& transfer) {
+        cl_int failed_status = CL_SUCCESS;
+        const auto removed = std::erase_if(pending_, [&](const PendingTransfer& transfer) {
             cl_int status = CL_QUEUED;
-            return cl().clGetEventInfo(transfer.event.get(), CL_EVENT_COMMAND_EXECUTION_STATUS,
-                                        sizeof(status), &status, nullptr) == CL_SUCCESS && status <= CL_COMPLETE;
+            if (cl().clGetEventInfo(transfer.event.get(), CL_EVENT_COMMAND_EXECUTION_STATUS,
+                                    sizeof(status), &status, nullptr) == CL_SUCCESS && status <= CL_COMPLETE) {
+                if (status < CL_COMPLETE && failed_status == CL_SUCCESS) {
+                    failed_status = status;
+                }
+                return true;
+            }
+            return false;
         });
         // Dropping a transfer's last pinned owner can enqueue an unmap on the default queue.
         if (removed) ++queues_.front().generation;
+        if (failed_status != CL_SUCCESS) {
+            check(failed_status, "async transfer");
+        }
     }
 
     template <std::size_t Rank, typename... Args>
@@ -1165,10 +1422,6 @@ private:
             sources.insert(sources.end(), conv_fast_kernels.begin(), conv_fast_kernels.end());
             sources.insert(sources.end(), ops_extra_kernels.begin(), ops_extra_kernels.end());
             sources.insert(sources.end(), ops_phase3_kernels.begin(), ops_phase3_kernels.end());
-            cl_int status = CL_SUCCESS;
-            Program program(cl().clCreateProgramWithSource(
-                context_.get(), static_cast<cl_uint>(sources.size()), sources.data(), nullptr, &status));
-            check(status, "create program");
             const auto gpu = device().id;
             auto options = "-cl-std=CL1.2 -DMATMUL_TILE_SIZE=" + std::to_string(matmul_tile_size) +
                 " -DMATMUL_BLOCK_GROUP_X=" + std::to_string(matmul_block_group_width) +
@@ -1183,21 +1436,37 @@ private:
             if (device().mixed_width_subgroups) {
                 options += " -DIRIS_HAS_SUBGROUPS=1";
             }
-            status = cl().clBuildProgram(program.get(), 1, &gpu, options.c_str(), nullptr, nullptr);
-            if (status != CL_SUCCESS) {
-                std::size_t size = 0;
-                cl().clGetProgramBuildInfo(program.get(), gpu, CL_PROGRAM_BUILD_LOG,
-                                          0, nullptr, &size);
-                std::string log(size, '\0');
-                if (size > 0) {
+            const bool use_cache = kernel_cache_enabled();
+            const auto cache_paths = use_cache
+                ? program_cache_candidates(device(), options, sources)
+                : std::vector<std::filesystem::path>{};
+            Program program = use_cache
+                ? try_load_cached_program(context_.get(), gpu, cache_paths)
+                : Program{};
+            if (!program) {
+                cl_int status = CL_SUCCESS;
+                program.reset(cl().clCreateProgramWithSource(
+                    context_.get(), static_cast<cl_uint>(sources.size()), sources.data(), nullptr, &status));
+                check(status, "create program");
+                status = cl().clBuildProgram(program.get(), 1, &gpu, options.c_str(), nullptr, nullptr);
+                if (status != CL_SUCCESS) {
+                    std::size_t size = 0;
                     cl().clGetProgramBuildInfo(program.get(), gpu, CL_PROGRAM_BUILD_LOG,
-                                              size, log.data(), nullptr);
-                    if (log.back() == '\0') {
-                        log.pop_back();
+                                              0, nullptr, &size);
+                    std::string log(size, '\0');
+                    if (size > 0) {
+                        cl().clGetProgramBuildInfo(program.get(), gpu, CL_PROGRAM_BUILD_LOG,
+                                                  size, log.data(), nullptr);
+                        if (log.back() == '\0') {
+                            log.pop_back();
+                        }
                     }
+                    TORCH_CHECK(false, "Iris OpenCL kernel build failed (", cl_error_name(status), ", ", status,
+                                ") on ", device().name, " (driver ", device().driver_version, "): ", log);
                 }
-                TORCH_CHECK(false, "Iris OpenCL kernel build failed (", cl_error_name(status), ", ", status,
-                            ") on ", device().name, " (driver ", device().driver_version, "): ", log);
+                if (use_cache) {
+                    try_save_cached_program(program.get(), cache_paths);
+                }
             }
             program_ = std::move(program);
         }
@@ -1211,7 +1480,15 @@ private:
     }
 
     void check_async_errors_locked(cl_command_queue queue) {
-        pending_nll_error_check_ = false;
+        pending_nll_error_check_.store(false, std::memory_order_release);
+        const auto err_qid = error_flag_queue_.exchange(-1, std::memory_order_relaxed);
+        if (err_qid >= 0 && static_cast<std::size_t>(err_qid) < queues_.size()) {
+            auto& err_q = queues_[static_cast<std::size_t>(err_qid)];
+            if (err_q.handle.get() != queue && err_q.completed_generation != err_q.generation) {
+                check(cl().clFinish(err_q.handle.get()), "finish error flag queue");
+                err_q.completed_generation = err_q.generation;
+            }
+        }
         cl_int flag = 0;
         check(cl().clEnqueueReadBuffer(queue, error_flag_.get(), CL_TRUE, 0, sizeof(flag), &flag,
                                        0, nullptr, nullptr), "read error flag");
@@ -1226,8 +1503,11 @@ private:
 
     Context context_;
     std::vector<QueueState> queues_;
+    std::vector<std::int64_t> pool_queues_;
+    std::size_t pool_next_ = 0;
     Buffer error_flag_;
-    bool pending_nll_error_check_ = false;
+    std::atomic<bool> pending_nll_error_check_{false};
+    std::atomic<std::int64_t> error_flag_queue_{-1};
     std::unordered_map<cl_mem, ActiveBuffer> active_;
     std::unordered_multimap<CacheKey, Buffer, CacheHash> cached_;
     std::map<std::uintptr_t, std::shared_ptr<PinnedBuffer>> pinned_;
@@ -1261,6 +1541,9 @@ private:
         matmul_block_size, matmul_block_size, blocked_matmul_submissions_count};
     MatmulTile sg8_half_matmul_{
         "matmul_blocked_sg8_aligned_half", matmul_block_group_width, matmul_block_group_height,
+        matmul_block_size, 128, blocked_matmul_submissions_count};
+    MatmulTile sg8_half_f32out_matmul_{
+        "matmul_blocked_sg8_aligned_half_f32out", matmul_block_group_width, matmul_block_group_height,
         matmul_block_size, 128, blocked_matmul_submissions_count};
     std::unordered_map<std::string_view, Kernel> kernels_;
     std::unordered_map<const char*, cl_kernel> kernel_ptr_cache_;
@@ -1506,6 +1789,44 @@ void contiguous_elementwise(
                             output, left, length, output_offset, left_offset);
         return;
     }
+    int fast_op = -1;
+    bool binary = false;
+    switch (op) {
+        case Elementwise::Add: fast_op = 0; binary = true; break;
+        case Elementwise::Subtract: fast_op = 1; binary = true; break;
+        case Elementwise::Multiply: fast_op = 2; binary = true; break;
+        case Elementwise::DivideTensor: fast_op = 3; binary = true; break;
+        case Elementwise::Scale: fast_op = 4; break;
+        case Elementwise::AddScalar: fast_op = 5; break;
+        case Elementwise::SubScalar: fast_op = 6; break;
+        case Elementwise::Relu: fast_op = 7; break;
+        case Elementwise::Silu: fast_op = 8; break;
+        case Elementwise::Gelu: fast_op = 9; break;
+        case Elementwise::GeluTanh: fast_op = 10; break;
+        case Elementwise::Sigmoid: fast_op = 11; break;
+        case Elementwise::Tanh: fast_op = 12; break;
+        case Elementwise::Neg: fast_op = 13; break;
+        case Elementwise::Exp: fast_op = 14; break;
+        case Elementwise::Copy: fast_op = 15; break;
+        case Elementwise::Clamp: fast_op = 16; break;
+        default: break;
+    }
+    if (fast_op >= 0) {
+        const char* kname = fp16 ? "contiguous_fp16_vec4" : "contiguous_fp32_vec4";
+        if (vec_count >= 128) {
+            constexpr std::size_t local[] = {128};
+            const std::size_t size[] = {((vec_count + 127) / 128) * 128};
+            runtime().run_local(kname, size, local,
+                                output, left, right, length, output_offset, left_offset, right_offset,
+                                alpha, beta, static_cast<cl_uint>(fast_op), static_cast<cl_uint>(binary));
+        } else {
+            const std::size_t size[] = {vec_count};
+            runtime().run(kname, size,
+                          output, left, right, length, output_offset, left_offset, right_offset,
+                          alpha, beta, static_cast<cl_uint>(fast_op), static_cast<cl_uint>(binary));
+        }
+        return;
+    }
     if (vec_count >= 256) {
         constexpr std::size_t local[] = {256};
         const std::size_t size[] = {((vec_count + 255) / 256) * 256};
@@ -1734,6 +2055,35 @@ void embedding_gradient(cl_mem output, cl_mem grad, cl_mem index, cl_ulong lengt
     runtime().run("embedding_gradient_indexed", size, output, grad, index, bounds,
                   index_offset, index_stride, grad_offset, grad_row, grad_column, weights,
                   static_cast<cl_uint>(count), width, padding, type, scaled, half);
+}
+
+void embedding_gradient_scatter(cl_mem output_f32, cl_mem grad, cl_mem index, cl_mem counts,
+                                cl_ulong weights, cl_ulong index_offset, cl_ulong index_stride,
+                                cl_ulong grad_offset, cl_ulong grad_row, cl_ulong grad_column,
+                                cl_ulong count, cl_ulong width, cl_long padding,
+                                ValueType index_type, bool scale, bool grad_fp16) {
+    const cl_uint zero = 0;
+    fill_bytes(output_f32, static_cast<std::size_t>(weights * width), 0, &zero, sizeof(cl_uint));
+    const auto type = static_cast<cl_uint>(index_type);
+    if (scale) {
+        fill_bytes(counts, static_cast<std::size_t>(weights), 0, &zero, sizeof(zero));
+        constexpr std::size_t local1d[] = {128};
+        const std::size_t grid1d[] = {((static_cast<std::size_t>(count) + 127) / 128) * 128};
+        runtime().run_local("embedding_count_freq", grid1d, local1d, counts, index,
+                            index_offset, index_stride, weights, count, padding, type);
+    }
+    const std::size_t lx = width >= 64 ? 64 : (width >= 32 ? 32 : (width >= 16 ? 16 : 8));
+    const std::size_t ly = 128 / lx;
+    const std::size_t local[] = {lx, ly};
+    const std::size_t grid[] = {
+        ((static_cast<std::size_t>(width) + lx - 1) / lx) * lx,
+        ((static_cast<std::size_t>(count) + ly - 1) / ly) * ly,
+    };
+    runtime().run_local("embedding_scatter_add_fp32", grid, local,
+                        output_f32, grad, index, counts,
+                        index_offset, index_stride, grad_offset, grad_row, grad_column,
+                        weights, count, width, padding, type,
+                        static_cast<cl_uint>(scale), static_cast<cl_uint>(grad_fp16));
 }
 
 void tensor_where(cl_mem output, cl_mem condition, cl_mem left, cl_mem right, cl_ulong length,
@@ -2128,11 +2478,11 @@ void softmax_lastdim_contiguous(cl_mem output, cl_mem input, cl_ulong input_offs
     if (!rows || !width) {
         return;
     }
-    const bool vector_path = !fp16 && width >= 512 && width % 4 == 0;
+    const bool vector_path = width >= 512 && width % 4 == 0;
     const std::size_t local[] = {vector_path && width >= 8192 ? 128u : 64u};
     const std::size_t size[] = {static_cast<std::size_t>(rows) * local[0]};
     if (vector_path) {
-        runtime().run_local("softmax_lastdim_vec4", size, local,
+        runtime().run_local(fp16 ? "softmax_lastdim_vec4_fp16" : "softmax_lastdim_vec4", size, local,
                             output, input, input_offset, width, static_cast<cl_uint>(logarithmic));
         return;
     }
@@ -2145,6 +2495,14 @@ void softmax_backward_lastdim(cl_mem grad_in, cl_mem grad_out, cl_mem output,
                               cl_ulong grad_in_off, cl_ulong grad_out_off, cl_ulong out_off,
                               cl_ulong rows, cl_ulong width, bool logarithmic, bool fp16) {
     if (!rows || !width) {
+        return;
+    }
+    if (width >= 512 && width % 4 == 0) {
+        const std::size_t local[] = {width >= 8192 ? 128u : 64u};
+        const std::size_t size[] = {static_cast<std::size_t>(rows) * local[0]};
+        runtime().run_local("softmax_backward_lastdim_vec4", size, local,
+                            grad_in, grad_out, output, grad_in_off, grad_out_off, out_off,
+                            width, static_cast<cl_uint>(logarithmic), static_cast<cl_uint>(fp16 ? 1 : 0));
         return;
     }
     constexpr std::size_t local[] = {64};
@@ -2328,8 +2686,8 @@ void layer_norm_grad_affine_fast(BufferSlice dw, BufferSlice db, BufferSlice gra
                                  BufferSlice mean_buf, BufferSlice rstd_buf, cl_int rows, cl_int width,
                                  bool in_fp16, bool param_fp16) {
     if (rows <= 0 || width <= 0) return;
-    constexpr std::size_t local[] = {64};
-    const std::size_t size[] = {((static_cast<std::size_t>(width) + 63) / 64) * 64};
+    constexpr std::size_t local[] = {16, 16};
+    const std::size_t size[] = {((static_cast<std::size_t>(width) + 15) / 16) * 16, 16};
     runtime().run_local("ln_grad_affine_fast", size, local,
                         dw.buffer, db.buffer, grad.buffer, input.buffer,
                         mean_buf.buffer, rstd_buf.buffer,
@@ -2362,8 +2720,8 @@ void rms_norm_backward(BufferSlice dx, BufferSlice dw, BufferSlice grad, BufferS
                             dx.offset, grad.offset, input.offset, weight.offset, width, ih, ph);
     }
     if (dw.buffer) {
-        constexpr std::size_t local[] = {64};
-        const std::size_t size[] = {((static_cast<std::size_t>(width) + 63) / 64) * 64};
+        constexpr std::size_t local[] = {16, 16};
+        const std::size_t size[] = {((static_cast<std::size_t>(width) + 15) / 16) * 16, 16};
         runtime().run_local("rms_norm_grad_weight_fp32", size, local,
                             dw.buffer, grad.buffer, input.buffer, rstd_buf,
                             dw.offset, grad.offset, input.offset, rows, width, ih, ph);
@@ -2514,19 +2872,22 @@ void sort_rows_f32(cl_mem out_vals, cl_mem out_idxs, cl_mem input,
                             out_vals, out_idxs, input, width, out_k, desc_i, fp16_i);
         return;
     }
-    cl_int p = 2;
-    while (p < width) p <<= 1;
-    const std::size_t total = static_cast<std::size_t>(rows) * p;
+    TORCH_CHECK(width > 0 && width <= (1 << 30), "Iris sort width must be in (0, 2^30]");
+    std::uint64_t p64 = 2;
+    while (p64 < static_cast<std::uint64_t>(width)) p64 <<= 1;
+    const cl_int p = static_cast<cl_int>(p64);
+    const std::size_t total = static_cast<std::size_t>(rows) * p64;
     constexpr std::size_t local[] = {128};
     const std::size_t init_size[] = {((total + 127) / 128) * 128};
     runtime().run_local("bitonic_sort_init_f32", init_size, local,
                         tmp_vals, tmp_idxs, input, rows, width, p, fp16_i);
-    const std::size_t half_total = static_cast<std::size_t>(rows) * (p / 2);
+    const std::size_t half_total = static_cast<std::size_t>(rows) * (p64 / 2);
     const std::size_t step_size[] = {((half_total + 127) / 128) * 128};
-    for (cl_int k = 2; k <= p; k <<= 1) {
-        for (cl_int j = k >> 1; j > 0; j >>= 1) {
+    for (std::uint64_t k = 2; k <= p64; k <<= 1) {
+        for (std::uint64_t j = k >> 1; j > 0; j >>= 1) {
             runtime().run_local("bitonic_sort_step_f32", step_size, local,
-                                tmp_vals, tmp_idxs, rows, width, p, k, j, desc_i);
+                                tmp_vals, tmp_idxs, rows, width, p,
+                                static_cast<cl_int>(k), static_cast<cl_int>(j), desc_i);
         }
     }
     const std::size_t ext_total = static_cast<std::size_t>(rows) * out_k;
@@ -2551,19 +2912,22 @@ void sort_rows_int(cl_mem out_vals, cl_mem out_idxs, cl_mem input,
                             out_vals, out_idxs, input, width, out_k, p, desc_i, t_u);
         return;
     }
-    cl_int p = 2;
-    while (p < width) p <<= 1;
-    const std::size_t total = static_cast<std::size_t>(rows) * p;
+    TORCH_CHECK(width > 0 && width <= (1 << 30), "Iris sort width must be in (0, 2^30]");
+    std::uint64_t p64 = 2;
+    while (p64 < static_cast<std::uint64_t>(width)) p64 <<= 1;
+    const cl_int p = static_cast<cl_int>(p64);
+    const std::size_t total = static_cast<std::size_t>(rows) * p64;
     constexpr std::size_t local[] = {128};
     const std::size_t init_size[] = {((total + 127) / 128) * 128};
     runtime().run_local("bitonic_sort_init_i64", init_size, local,
                         tmp_vals, tmp_idxs, input, rows, width, p, t_u);
-    const std::size_t half_total = static_cast<std::size_t>(rows) * (p / 2);
+    const std::size_t half_total = static_cast<std::size_t>(rows) * (p64 / 2);
     const std::size_t step_size[] = {((half_total + 127) / 128) * 128};
-    for (cl_int k = 2; k <= p; k <<= 1) {
-        for (cl_int j = k >> 1; j > 0; j >>= 1) {
+    for (std::uint64_t k = 2; k <= p64; k <<= 1) {
+        for (std::uint64_t j = k >> 1; j > 0; j >>= 1) {
             runtime().run_local("bitonic_sort_step_i64", step_size, local,
-                                tmp_vals, tmp_idxs, rows, width, p, k, j, desc_i);
+                                tmp_vals, tmp_idxs, rows, width, p,
+                                static_cast<cl_int>(k), static_cast<cl_int>(j), desc_i);
         }
     }
     const std::size_t ext_total = static_cast<std::size_t>(rows) * out_k;
@@ -2673,17 +3037,13 @@ void repeat_interleave_fill_launch(cl_mem out, cl_mem ends, cl_ulong total_out, 
 void roll_launch(cl_mem out, cl_mem inp, std::span<const cl_ulong> sizes, std::span<const cl_long> shifts,
                  cl_ulong length, ValueType type, bool flat_mode, cl_long flat_shift) {
     if (!length) return;
-    cl_mem sz_buf = sizes.empty() ? nullptr : allocate(sizes.size() * sizeof(cl_ulong));
-    cl_mem sh_buf = shifts.empty() ? nullptr : allocate(shifts.size() * sizeof(cl_long));
-    if (sz_buf) upload(sz_buf, sizes.data(), sizes.size() * sizeof(cl_ulong));
-    if (sh_buf) upload(sh_buf, shifts.data(), shifts.size() * sizeof(cl_long));
+    Buffer sz_buf = sizes.empty() ? Buffer{} : runtime().make_ro_host_buffer(sizes.data(), sizes.size_bytes());
+    Buffer sh_buf = shifts.empty() ? Buffer{} : runtime().make_ro_host_buffer(shifts.data(), shifts.size_bytes());
     constexpr std::size_t local[] = {128};
     const std::size_t size[] = {((static_cast<std::size_t>(length) + 127) / 128) * 128};
     runtime().run_local("roll_kernel", size, local,
-                        out, inp, sz_buf, sh_buf, length, static_cast<cl_ulong>(sizes.size()),
+                        out, inp, sz_buf.get(), sh_buf.get(), length, static_cast<cl_ulong>(sizes.size()),
                         static_cast<cl_uint>(type), static_cast<cl_int>(flat_mode ? 1 : 0), flat_shift);
-    if (sz_buf) release(sz_buf);
-    if (sh_buf) release(sh_buf);
 }
 
 void constant_pad_nd_launch(cl_mem out, cl_mem inp, std::span<const cl_ulong> out_sizes,
@@ -2691,20 +3051,14 @@ void constant_pad_nd_launch(cl_mem out, cl_mem inp, std::span<const cl_ulong> ou
                             cl_ulong length, ValueType type, float fill_f, cl_long fill_l) {
     if (!length) return;
     const std::size_t rank = out_sizes.size();
-    cl_mem os_buf = rank ? allocate(rank * sizeof(cl_ulong)) : nullptr;
-    cl_mem is_buf = rank ? allocate(rank * sizeof(cl_ulong)) : nullptr;
-    cl_mem pb_buf = rank ? allocate(rank * sizeof(cl_long)) : nullptr;
-    if (os_buf) upload(os_buf, out_sizes.data(), rank * sizeof(cl_ulong));
-    if (is_buf) upload(is_buf, in_sizes.data(), rank * sizeof(cl_ulong));
-    if (pb_buf) upload(pb_buf, pad_before.data(), rank * sizeof(cl_long));
+    Buffer os_buf = rank ? runtime().make_ro_host_buffer(out_sizes.data(), out_sizes.size_bytes()) : Buffer{};
+    Buffer is_buf = rank ? runtime().make_ro_host_buffer(in_sizes.data(), in_sizes.size_bytes()) : Buffer{};
+    Buffer pb_buf = rank ? runtime().make_ro_host_buffer(pad_before.data(), pad_before.size_bytes()) : Buffer{};
     constexpr std::size_t local[] = {128};
     const std::size_t size[] = {((static_cast<std::size_t>(length) + 127) / 128) * 128};
     runtime().run_local("constant_pad_nd_kernel", size, local,
-                        out, inp, os_buf, is_buf, pb_buf, length, static_cast<cl_ulong>(rank),
+                        out, inp, os_buf.get(), is_buf.get(), pb_buf.get(), length, static_cast<cl_ulong>(rank),
                         static_cast<cl_uint>(type), fill_f, fill_l);
-    if (os_buf) release(os_buf);
-    if (is_buf) release(is_buf);
-    if (pb_buf) release(pb_buf);
 }
 
 void pad2d_mode_fwd_launch(cl_mem out, cl_mem inp, cl_int nc, cl_int h, cl_int w, cl_int oh, cl_int ow,
@@ -2985,6 +3339,21 @@ void fused_sgd_step(cl_mem param, cl_mem grad, cl_mem mom_buf, cl_mem lr_ptr,
                     bool nesterov, bool maximize, bool is_first_step) {
     if (!length) return;
     constexpr std::size_t local[] = {128};
+    if (length >= 16384 && length % 4 == 0 && param != grad &&
+        (!mom_buf || (param != mom_buf && grad != mom_buf))) {
+        const auto vectors = length / 4;
+        const std::size_t grid[] = {static_cast<std::size_t>((vectors + 127) / 128) * 128};
+        runtime().run_local("fused_sgd_fp32_vec4", grid, local,
+                            param, grad, mom_buf, lr_ptr, grad_scale, found_inf,
+                            p_off, g_off, m_off, vectors,
+                            weight_decay, momentum, lr_scalar, dampening,
+                            static_cast<cl_uint>(nesterov ? 1 : 0),
+                            static_cast<cl_uint>(maximize ? 1 : 0),
+                            static_cast<cl_uint>(is_first_step ? 1 : 0),
+                            static_cast<cl_uint>(mom_buf != nullptr ? 1 : 0),
+                            static_cast<cl_uint>(lr_ptr != nullptr ? 1 : 0));
+        return;
+    }
     const std::size_t size[] = {((static_cast<std::size_t>(length) + 127) / 128) * 128};
     runtime().run_local("fused_sgd_fp32", size, local,
                         param, grad, mom_buf, lr_ptr, grad_scale, found_inf,
@@ -3001,7 +3370,8 @@ void fused_adam_step(cl_mem param, cl_mem grad, cl_mem exp_avg, cl_mem exp_avg_s
                      cl_mem state_step, cl_mem lr_ptr, cl_mem grad_scale, cl_mem found_inf,
                      cl_ulong p_off, cl_ulong g_off, cl_ulong ea_off, cl_ulong eas_off, cl_ulong meas_off,
                      cl_ulong step_off, cl_ulong length,
-                     float lr_scalar, float beta1, float beta2, float weight_decay, float eps,
+                     float lr_scalar, float beta1, float beta2, float bc1_scalar, float bc2_sqrt_scalar,
+                     float weight_decay, float eps,
                      bool amsgrad, bool maximize, bool decoupled_wd) {
     if (!length) return;
     constexpr std::size_t local[] = {128};
@@ -3012,7 +3382,7 @@ void fused_adam_step(cl_mem param, cl_mem grad, cl_mem exp_avg, cl_mem exp_avg_s
         runtime().run_local("fused_adam_fp32_vec4", grid, local,
                             param, grad, exp_avg, exp_avg_sq, state_step, lr_ptr, grad_scale, found_inf,
                             p_off, g_off, ea_off, eas_off, step_off, vectors,
-                            lr_scalar, beta1, beta2, weight_decay, eps,
+                            lr_scalar, beta1, beta2, bc1_scalar, bc2_sqrt_scalar, weight_decay, eps,
                             static_cast<cl_uint>(maximize), static_cast<cl_uint>(decoupled_wd));
         return;
     }
@@ -3021,11 +3391,34 @@ void fused_adam_step(cl_mem param, cl_mem grad, cl_mem exp_avg, cl_mem exp_avg_s
                         param, grad, exp_avg, exp_avg_sq, max_exp_avg_sq,
                         state_step, lr_ptr, grad_scale, found_inf,
                         p_off, g_off, ea_off, eas_off, meas_off, step_off, length,
-                        lr_scalar, beta1, beta2, weight_decay, eps,
+                        lr_scalar, beta1, beta2, bc1_scalar, bc2_sqrt_scalar, weight_decay, eps,
                         static_cast<cl_uint>(amsgrad ? 1 : 0),
                         static_cast<cl_uint>(maximize ? 1 : 0),
                         static_cast<cl_uint>(decoupled_wd ? 1 : 0),
                         static_cast<cl_uint>(lr_ptr != nullptr ? 1 : 0));
+}
+
+void dropout_forward_launch(cl_mem output, cl_mem mask, cl_mem input, cl_ulong length,
+                            cl_ulong in_offset, cl_ulong seed, cl_ulong start,
+                            float keep_prob, float scale, bool fp16) {
+    if (!length) return;
+    const std::size_t blocks = static_cast<std::size_t>((length + 3) / 4);
+    constexpr std::size_t local[] = {128};
+    const std::size_t grid[] = {((blocks + 127) / 128) * 128};
+    runtime().run_local("dropout_forward_contiguous", grid, local,
+                        output, mask, input, length, in_offset, seed, start,
+                        keep_prob, scale, static_cast<cl_uint>(fp16));
+}
+
+void dropout_backward_launch(cl_mem output, cl_mem grad, cl_mem mask, cl_ulong length,
+                             cl_ulong grad_offset, cl_ulong mask_offset, float scale, bool fp16) {
+    if (!length) return;
+    const std::size_t blocks = static_cast<std::size_t>((length + 3) / 4);
+    constexpr std::size_t local[] = {128};
+    const std::size_t grid[] = {((blocks + 127) / 128) * 128};
+    runtime().run_local("dropout_backward_contiguous", grid, local,
+                        output, grad, mask, length, grad_offset, mask_offset,
+                        scale, static_cast<cl_uint>(fp16));
 }
 
 void sum_all_contiguous(cl_mem output, cl_mem partial, cl_mem input, cl_ulong length,
@@ -3040,8 +3433,9 @@ void sum_all_contiguous(cl_mem output, cl_mem partial, cl_mem input, cl_ulong le
 
 void sum_2d_dim0(cl_mem output, cl_mem input, cl_ulong input_offset, cl_int rows, cl_int cols,
                  bool average) {
-    constexpr std::size_t local[] = {64};
-    const std::size_t size[] = {((static_cast<std::size_t>(cols) + 63) / 64) * 64};
+    if (cols <= 0) return;
+    constexpr std::size_t local[] = {16, 16};
+    const std::size_t size[] = {((static_cast<std::size_t>(cols) + 15) / 16) * 16, 16};
     runtime().run_local("sum_2d_dim0", size, local, output, input, input_offset, rows, cols,
                         static_cast<cl_uint>(average));
 }
@@ -3090,33 +3484,52 @@ void nll_loss(const NllLoss& args) {
 }
 
 static bool try_split_k_matmul(cl_mem output, MatrixView left, MatrixView right,
-                               cl_ulong rows, cl_ulong columns, cl_ulong inner) {
-    // Use the existing subgroup GEMM with K slices submitted as batches. Narrow
-    // outputs otherwise generate too few workgroups to occupy Xe-LP on deep K.
-    if (!device().reqd_sg8 || inner < 4096 || rows % 128 || columns % matmul_block_size ||
-        left.column_stride != 1 || right.column_stride != 1) return false;
+                               cl_ulong rows, cl_ulong columns, cl_ulong inner,
+                               float alpha, bool fp16) {
+    // Use subgroup GEMM with K slices submitted as batches so narrow outputs
+    // with deep K (such as dgrad in NN/NT/TN layouts, FP32 and FP16) saturate Xe-LP EUs.
+    const bool unit_strides =
+        (left.row_stride == 1 || left.column_stride == 1) &&
+        (right.row_stride == 1 || right.column_stride == 1);
+    if (!device().reqd_sg8 || (fp16 && !device().fp16) || !unit_strides ||
+        inner < 1536 || rows % 128 || columns % matmul_block_size) return false;
     const auto tile_count = (rows / 128) * (columns / matmul_block_size);
-    if (tile_count < 8 || tile_count >= 64) return false;
-    constexpr cl_ulong workspace_elements = 2 * 1024 * 1024;
+    if (tile_count < 2 || tile_count >= 64) return false;
+    constexpr cl_ulong workspace_elements = 4 * 1024 * 1024;
     const auto elements = rows * columns;
-    for (const cl_ulong slices : {2, 4, 8}) {
-        if (tile_count * slices < 96 || inner % (slices * matmul_tile_size) ||
-            elements > workspace_elements / slices) continue;
-        std::unique_ptr<void, decltype(&release)> workspace(nullptr, release);
-        try {
-            workspace.reset(allocate(elements * slices * sizeof(cl_float)));
-        } catch (const c10::OutOfMemoryError&) {
-            return false;
+    const cl_ulong target_wgs = (inner >= 8192) ? 192 : 96;
+    cl_ulong chosen_slices = 0;
+    for (const cl_ulong slices : {2UL, 4UL, 8UL, 16UL}) {
+        if (inner % (slices * matmul_tile_size) != 0) continue;
+        const cl_ulong slice_k = inner / slices;
+        if (slice_k < 256 || elements > workspace_elements / slices) continue;
+        if (tile_count * slices >= target_wgs) {
+            chosen_slices = slices;
+            break;
         }
-        const auto partial = static_cast<cl_mem>(workspace.get());
-        const auto slice_k = inner / slices;
-        left.batch_stride = slice_k * left.column_stride;
-        right.batch_stride = slice_k * right.row_stride;
-        runtime().run_matmul(partial, left, right, slices, rows, columns, slice_k, {}, 1.0f, 0.0f, false);
-        sum_2d_dim0(output, partial, 0, static_cast<cl_int>(slices), static_cast<cl_int>(elements), false);
-        return true;
+        if (tile_count * slices >= 16) {
+            chosen_slices = slices;
+        }
     }
-    return false;
+    if (!chosen_slices) return false;
+    std::unique_ptr<void, decltype(&release)> workspace(nullptr, release);
+    try {
+        workspace.reset(allocate(elements * chosen_slices * sizeof(cl_float)));
+    } catch (const c10::OutOfMemoryError&) {
+        return false;
+    }
+    const auto partial = static_cast<cl_mem>(workspace.get());
+    const auto slice_k = inner / chosen_slices;
+    left.batch_stride = slice_k * left.column_stride;
+    right.batch_stride = slice_k * right.row_stride;
+    if (!runtime().run_matmul_sg8_split_k(partial, left, right, chosen_slices, rows, columns, slice_k, fp16)) {
+        return false;
+    }
+    const std::size_t reduce_size[] = {static_cast<std::size_t>((elements + 3) / 4)};
+    runtime().run("matmul_split_k_reduce", reduce_size, output, partial,
+                  static_cast<cl_uint>(chosen_slices), elements, alpha,
+                  static_cast<cl_uint>(fp16 ? 1 : 0));
+    return true;
 }
 
 void matrix_multiply(
@@ -3135,8 +3548,8 @@ void matrix_multiply(
         }
         return;
     }
-    if (!fp16 && batches == 1 && !bias.buffer && alpha == 1.0f && beta == 0.0f &&
-        try_split_k_matmul(output, left, right, rows, columns, inner)) return;
+    if (batches == 1 && !bias.buffer && beta == 0.0f &&
+        try_split_k_matmul(output, left, right, rows, columns, inner, alpha, fp16)) return;
     runtime().run_matmul(output, left, right, batches, rows, columns, inner, bias, alpha, beta, fp16);
 }
 
@@ -3193,6 +3606,10 @@ KernelProfile end_kernel_profile() {
 
 std::int64_t new_stream() {
     return runtime().new_queue();
+}
+
+std::int64_t pool_stream() {
+    return runtime().pool_queue();
 }
 
 std::int64_t current_stream() noexcept {

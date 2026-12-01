@@ -170,9 +170,28 @@ def _sparse_sum_backward(grad, input, dim):
     return _coo(source, source.indices().clone(), values.expand(shape).contiguous(), coalesced=True)
 
 
-def register():
-    from ._model_ops import _out
+def _sparse_sum_dim_out(input, dim, *, out):
+    from ._model_ops import _write_out
 
+    result = _sparse_sum(input, dim)
+    if result.is_sparse:
+        if not out.is_sparse:
+            raise RuntimeError("copy_() between dense and sparse Tensors is not implemented")
+        if out.device != result.device:
+            raise RuntimeError("out tensor must match the result device")
+        if out.dtype != result.dtype:
+            if not torch.can_cast(result.dtype, out.dtype):
+                raise RuntimeError(f"result type {result.dtype} can't be cast to the desired output type {out.dtype}")
+            result = torch.sparse_coo_tensor(
+                result._indices(), result._values().to(out.dtype), result.shape, is_coalesced=result.is_coalesced()
+            )
+        return out.copy_(result)
+    if out.is_sparse:
+        raise RuntimeError("copy_() between sparse and dense Tensors is not implemented")
+    return _write_out(out, result)
+
+
+def register():
     library = torch.library.Library("aten", "IMPL", "SparsePrivateUse1")
     for name, fn in (
         ("_coalesce", _coalesce), ("_to_dense", _to_dense), ("sparse_mask", _sparse_mask),
@@ -180,7 +199,7 @@ def register():
         ("mm", _sparse_mm),
         ("_sparse_sum", _sparse_sum), ("_sparse_sum.dtype", _sparse_sum),
         ("_sparse_sum.dim", _sparse_sum), ("_sparse_sum.dim_dtype", _sparse_sum),
-        ("_sparse_sum.dim_out", _out(_sparse_sum, "out")), ("_sparse_sum_backward", _sparse_sum_backward),
+        ("_sparse_sum.dim_out", _sparse_sum_dim_out), ("_sparse_sum_backward", _sparse_sum_backward),
         ("neg", lambda t: _coo(t, t._indices().clone(), -t._values(), coalesced=t.is_coalesced())),
     ):
         library.impl(name, fn)

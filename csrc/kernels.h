@@ -512,13 +512,8 @@ inline float min_nan(float x, float y) {
     return isnan(x) ? x : isnan(y) ? y : fmin(x, y);
 }
 
-// Geometry lists the logical size followed by the participating strides for each axis.
-__kernel void strided_elementwise(
-    __global const ulong* geometry, __global float* output,
-    __global const float* left, __global const float* right,
-    ulong length, ulong output_offset, ulong left_offset, ulong right_offset,
-    ulong rank, float alpha, float beta, uint op, uint fp16
-) {
+inline void eval_ew_item(__global float* output, __global const float* left, __global const float* right,
+                         ulong dst, ulong a, ulong b, float alpha, float beta, uint op, uint fp16) {
     enum {
         ADD, MULTIPLY, RELU, COPY, FILL, SCALE, THRESHOLD_BACKWARD,
         SQUARED_DIFFERENCE, SCALED_DIFFERENCE, DIVIDE, CEIL, FLOOR, TRUNC, ABS, SQRT,
@@ -530,6 +525,125 @@ __kernel void strided_elementwise(
         ATAN2, ERF, LOG1P, EXPM1, FMOD_TENSOR, FMOD_SCALAR, REM_TENSOR, REM_SCALAR, REM_SCALAR_TENSOR,
         EXP2, LOG2, LOG10, TAN, ASIN, ACOS, ATAN, SINH, COSH, ASINH, ACOSH, ATANH, ERFC, FRAC, ROUND, SIGN, ROUND_DECIMALS, SOFTPLUS, LOG_SIGMOID, LOG_SIGMOID_BUFFER, SOFTPLUS_BACKWARD, LOG_SIGMOID_BACKWARD, DIVIDE_TRUNC, DIVIDE_FLOOR
     };
+    const bool h = fp16 != 0;
+    switch (op) {
+        case ADD: write_float(output, dst, read_float(left, a, h) + alpha * read_float(right, b, h), h); break;
+        case MULTIPLY: write_float(output, dst, read_float(left, a, h) * read_float(right, b, h), h); break;
+        case RELU: { const float v = read_float(left, a, h); write_float(output, dst, v <= 0.0f ? 0.0f : v, h); break; }
+        case COPY: write_float(output, dst, read_float(left, a, h), h); break;
+        case FILL: write_float(output, dst, alpha, h); break;
+        case SCALE: write_float(output, dst, alpha * read_float(left, a, h), h); break;
+        case THRESHOLD_BACKWARD: write_float(output, dst, read_float(right, b, h) <= alpha ? 0.0f : read_float(left, a, h), h); break;
+        case SQUARED_DIFFERENCE: { const float d = read_float(left, a, h) - read_float(right, b, h); write_float(output, dst, d * d, h); break; }
+        case SCALED_DIFFERENCE: write_float(output, dst, alpha * (read_float(left, a, h) - read_float(right, b, h)), h); break;
+        case DIVIDE: write_float(output, dst, read_float(left, a, h) / alpha, h); break;
+        case CEIL: write_float(output, dst, ceil(read_float(left, a, h)), h); break;
+        case FLOOR: write_float(output, dst, floor(read_float(left, a, h)), h); break;
+        case TRUNC: write_float(output, dst, trunc(read_float(left, a, h)), h); break;
+        case ABS: write_float(output, dst, fabs(read_float(left, a, h)), h); break;
+        case SQRT: write_float(output, dst, sqrt(read_float(left, a, h)), h); break;
+        case RSQRT: write_float(output, dst, rsqrt(read_float(left, a, h)), h); break;
+        case EXP: write_float(output, dst, exp(read_float(left, a, h)), h); break;
+        case LOG: write_float(output, dst, log(read_float(left, a, h)), h); break;
+        case TANH: write_float(output, dst, tanh(read_float(left, a, h)), h); break;
+        case SIGMOID: write_float(output, dst, logistic(read_float(left, a, h)), h); break;
+        case SILU: { const float x = read_float(left, a, h); write_float(output, dst, x * logistic(x), h); break; }
+        case GELU: { const float x = read_float(left, a, h); write_float(output, dst, 0.5f * x * (1.0f + erf(x * 0.7071067811865475f)), h); break; }
+        case GELU_TANH: { const float x = read_float(left, a, h); write_float(output, dst, 0.5f * x * (1.0f + tanh(gelu_tanh_inner(x))), h); break; }
+        case ADD_SCALAR: write_float(output, dst, read_float(left, a, h) + alpha, h); break;
+        case SUBTRACT: write_float(output, dst, read_float(left, a, h) - alpha * read_float(right, b, h), h); break;
+        case DIVIDE_TENSOR: write_float(output, dst, read_float(left, a, h) / read_float(right, b, h), h); break;
+        case DIVIDE_TRUNC: write_float(output, dst, trunc(read_float(left, a, h) / read_float(right, b, h)), h); break;
+        case DIVIDE_FLOOR: write_float(output, dst, rounded_float_divide(read_float(left, a, h), read_float(right, b, h)), h); break;
+        case POW_SCALAR: write_float(output, dst, pow(read_float(left, a, h), alpha), h); break;
+        case POW_TENSOR: write_float(output, dst, pow(read_float(left, a, h), read_float(right, b, h)), h); break;
+        case CLAMP: write_float(output, dst, min_nan(max_nan(read_float(left, a, h), alpha), beta), h); break;
+        case RECIPROCAL: write_float(output, dst, 1.0f / read_float(left, a, h), h); break;
+        case TANH_BACKWARD: { const float y = read_float(right, b, h); write_float(output, dst, read_float(left, a, h) * (1.0f - y * y), h); break; }
+        case SIGMOID_BACKWARD: { const float y = read_float(right, b, h); write_float(output, dst, read_float(left, a, h) * y * (1.0f - y), h); break; }
+        case SILU_BACKWARD: { const float x = read_float(right, b, h); const float s = logistic(x); write_float(output, dst, read_float(left, a, h) * s * (1.0f + x * (1.0f - s)), h); break; }
+        case GELU_BACKWARD: { const float x = read_float(right, b, h); write_float(output, dst, read_float(left, a, h) * (0.5f * (1.0f + erf(x * 0.7071067811865475f)) + x * 0.3989422804014327f * exp(-0.5f * x * x)), h); break; }
+        case GELU_TANH_BACKWARD: { const float x = read_float(right, b, h); const float t = tanh(gelu_tanh_inner(x)); write_float(output, dst, read_float(left, a, h) * (0.5f * (1.0f + t) + 0.5f * x * (1.0f - t * t) * 0.7978845608028654f * (1.0f + 3.0f * 0.044715f * x * x)), h); break; }
+        case IS_FINITE: ((__global uchar*)output)[dst] = isfinite(read_float(left, a, h)) != 0; break;
+        case IS_NAN: ((__global uchar*)output)[dst] = isnan(read_float(left, a, h)) != 0; break;
+        case IS_INF: ((__global uchar*)output)[dst] = isinf(read_float(left, a, h)) != 0; break;
+        case EQ: ((__global uchar*)output)[dst] = read_float(left, a, h) == (beta != 0.0f ? alpha : read_float(right, b, h)); break;
+        case NE: ((__global uchar*)output)[dst] = read_float(left, a, h) != (beta != 0.0f ? alpha : read_float(right, b, h)); break;
+        case LT: ((__global uchar*)output)[dst] = read_float(left, a, h) < (beta != 0.0f ? alpha : read_float(right, b, h)); break;
+        case LE: ((__global uchar*)output)[dst] = read_float(left, a, h) <= (beta != 0.0f ? alpha : read_float(right, b, h)); break;
+        case GT: ((__global uchar*)output)[dst] = read_float(left, a, h) > (beta != 0.0f ? alpha : read_float(right, b, h)); break;
+        case GE: ((__global uchar*)output)[dst] = read_float(left, a, h) >= (beta != 0.0f ? alpha : read_float(right, b, h)); break;
+        case BOOL_AND: ((__global uchar*)output)[dst] = ((__global const uchar*)left)[a] & ((__global const uchar*)right)[b]; break;
+        case MAXIMUM: write_float(output, dst, max_nan(read_float(left, a, h), read_float(right, b, h)), h); break;
+        case MINIMUM: write_float(output, dst, min_nan(read_float(left, a, h), read_float(right, b, h)), h); break;
+        case SIN: write_float(output, dst, sin(read_float(left, a, h)), h); break;
+        case COS: write_float(output, dst, cos(read_float(left, a, h)), h); break;
+        case NEG: write_float(output, dst, -read_float(left, a, h), h); break;
+        case LOGICAL_AND: ((__global uchar*)output)[dst] = (read_float(left, a, h) != 0.0f) && (read_float(right, b, h) != 0.0f); break;
+        case LOGICAL_OR: ((__global uchar*)output)[dst] = (read_float(left, a, h) != 0.0f) || (read_float(right, b, h) != 0.0f); break;
+        case LOGICAL_NOT: ((__global uchar*)output)[dst] = read_float(left, a, h) == 0.0f; break;
+        case LOGICAL_XOR: ((__global uchar*)output)[dst] = (read_float(left, a, h) != 0.0f) != (read_float(right, b, h) != 0.0f); break;
+        case SUB_SCALAR: write_float(output, dst, read_float(left, a, h) - alpha, h); break;
+        case RSUB_SCALAR: write_float(output, dst, alpha - beta * read_float(left, a, h), h); break;
+        case ATAN2: write_float(output, dst, atan2(read_float(left, a, h), read_float(right, b, h)), h); break;
+        case ERF: write_float(output, dst, erf(read_float(left, a, h)), h); break;
+        case LOG1P: write_float(output, dst, log1p(read_float(left, a, h)), h); break;
+        case EXPM1: write_float(output, dst, expm1(read_float(left, a, h)), h); break;
+        case FMOD_TENSOR: write_float(output, dst, fmod(read_float(left, a, h), read_float(right, b, h)), h); break;
+        case FMOD_SCALAR: write_float(output, dst, fmod(read_float(left, a, h), alpha), h); break;
+        case REM_TENSOR: {
+            const float x = read_float(left, a, h), y = read_float(right, b, h);
+            float r = fmod(x, y);
+            if (r != 0.0f && ((r < 0.0f) != (y < 0.0f))) r += y;
+            write_float(output, dst, r, h);
+            break;
+        }
+        case REM_SCALAR: {
+            const float x = read_float(left, a, h);
+            float r = fmod(x, alpha);
+            if (r != 0.0f && ((r < 0.0f) != (alpha < 0.0f))) r += alpha;
+            write_float(output, dst, r, h);
+            break;
+        }
+        case EXP2: { const float x = read_float(left, a, h); write_float(output, dst, exp2(x), h); break; }
+        case LOG2: { const float x = read_float(left, a, h); write_float(output, dst, log2(x), h); break; }
+        case LOG10: { const float x = read_float(left, a, h); write_float(output, dst, log10(x), h); break; }
+        case TAN: { const float x = read_float(left, a, h); write_float(output, dst, tan(x), h); break; }
+        case ASIN: { const float x = read_float(left, a, h); write_float(output, dst, asin(x), h); break; }
+        case ACOS: { const float x = read_float(left, a, h); write_float(output, dst, acos(x), h); break; }
+        case ATAN: { const float x = read_float(left, a, h); write_float(output, dst, atan(x), h); break; }
+        case SINH: { const float x = read_float(left, a, h); write_float(output, dst, sinh(x), h); break; }
+        case COSH: { const float x = read_float(left, a, h); write_float(output, dst, cosh(x), h); break; }
+        case ASINH: { const float x = read_float(left, a, h); write_float(output, dst, asinh(x), h); break; }
+        case ACOSH: { const float x = read_float(left, a, h); write_float(output, dst, acosh(x), h); break; }
+        case ATANH: { const float x = read_float(left, a, h); write_float(output, dst, atanh(x), h); break; }
+        case ERFC: { const float x = read_float(left, a, h); write_float(output, dst, erfc(x), h); break; }
+        case FRAC: { const float x = read_float(left, a, h); write_float(output, dst, x - trunc(x), h); break; }
+        case ROUND: { const float x = read_float(left, a, h); write_float(output, dst, rint(x), h); break; }
+        case SIGN: { const float x = read_float(left, a, h); write_float(output, dst, (float)((x > 0.0f) - (x < 0.0f)), h); break; }
+        case ROUND_DECIMALS: { const float x = read_float(left, a, h); write_float(output, dst, beta > 0.0f ? rint(x * alpha) / alpha : rint(x / alpha) * alpha, h); break; }
+        case SOFTPLUS: { const float x = read_float(left, a, h); write_float(output, dst, x * alpha > beta ? x : (fmax(x * alpha, 0.0f) + log1p(exp(-fabs(x * alpha)))) / alpha, h); break; }
+        case LOG_SIGMOID: { const float x = read_float(left, a, h); write_float(output, dst, fmin(x, 0.0f) - log1p(exp(-fabs(x))), h); break; }
+        case LOG_SIGMOID_BUFFER: { const float x = read_float(left, a, h); write_float(output, dst, exp(-fabs(x)), h); break; }
+        case SOFTPLUS_BACKWARD: { const float z = alpha * read_float(right, b, h); write_float(output, dst, read_float(left, a, h) * (z > beta ? 1.0f : logistic(z)), h); break; }
+        case LOG_SIGMOID_BACKWARD: write_float(output, dst, read_float(left, a, h) * logistic(-read_float(right, b, h)), h); break;
+        case REM_SCALAR_TENSOR: {
+            const float y = read_float(left, a, h);
+            float r = fmod(alpha, y);
+            if (r != 0.0f && ((r < 0.0f) != (y < 0.0f))) r += y;
+            write_float(output, dst, r, h);
+            break;
+        }
+    }
+}
+
+// Geometry lists the logical size followed by the participating strides for each axis.
+__kernel void strided_elementwise(
+    __global const ulong* geometry, __global float* output,
+    __global const float* left, __global const float* right,
+    ulong length, ulong output_offset, ulong left_offset, ulong right_offset,
+    ulong rank, float alpha, float beta, uint op, uint fp16
+) {
     for (ulong i = get_global_id(0); i < length; i += get_global_size(0)) {
         ulong logical = i;
         ulong dst = output_offset;
@@ -543,149 +657,7 @@ __kernel void strided_elementwise(
             a += index * axis[2];
             b += index * axis[3];
         }
-        switch (op) {
-            case ADD: write_float(output, dst, read_float(left, a, fp16) + alpha * read_float(right, b, fp16), fp16); break;
-            case MULTIPLY: write_float(output, dst, read_float(left, a, fp16) * read_float(right, b, fp16), fp16); break;
-            case RELU: {
-                const float value = read_float(left, a, fp16);
-                write_float(output, dst, value <= 0.0f ? 0.0f : value, fp16);
-                break;
-            }
-            case COPY: write_float(output, dst, read_float(left, a, fp16), fp16); break;
-            case FILL: write_float(output, dst, alpha, fp16); break;
-            case SCALE: write_float(output, dst, alpha * read_float(left, a, fp16), fp16); break;
-            case THRESHOLD_BACKWARD: write_float(output, dst, read_float(right, b, fp16) <= alpha ? 0.0f : read_float(left, a, fp16), fp16); break;
-            case SQUARED_DIFFERENCE: {
-                const float difference = read_float(left, a, fp16) - read_float(right, b, fp16);
-                write_float(output, dst, difference * difference, fp16);
-                break;
-            }
-            case SCALED_DIFFERENCE: write_float(output, dst, alpha * (read_float(left, a, fp16) - read_float(right, b, fp16)), fp16); break;
-            case DIVIDE: write_float(output, dst, read_float(left, a, fp16) / alpha, fp16); break;
-            case CEIL: write_float(output, dst, ceil(read_float(left, a, fp16)), fp16); break;
-            case FLOOR: write_float(output, dst, floor(read_float(left, a, fp16)), fp16); break;
-            case TRUNC: write_float(output, dst, trunc(read_float(left, a, fp16)), fp16); break;
-            case ABS: write_float(output, dst, fabs(read_float(left, a, fp16)), fp16); break;
-            case SQRT: write_float(output, dst, sqrt(read_float(left, a, fp16)), fp16); break;
-            case RSQRT: write_float(output, dst, rsqrt(read_float(left, a, fp16)), fp16); break;
-            case EXP: write_float(output, dst, exp(read_float(left, a, fp16)), fp16); break;
-            case LOG: write_float(output, dst, log(read_float(left, a, fp16)), fp16); break;
-            case TANH: write_float(output, dst, tanh(read_float(left, a, fp16)), fp16); break;
-            case SIGMOID: write_float(output, dst, logistic(read_float(left, a, fp16)), fp16); break;
-            case SILU: write_float(output, dst, read_float(left, a, fp16) * logistic(read_float(left, a, fp16)), fp16); break;
-            case GELU: write_float(output, dst, 0.5f * read_float(left, a, fp16) * (1.0f + erf(read_float(left, a, fp16) * 0.7071067811865475f)), fp16); break;
-            case GELU_TANH: write_float(output, dst, 0.5f * read_float(left, a, fp16) * (1.0f + tanh(gelu_tanh_inner(read_float(left, a, fp16)))), fp16); break;
-            case ADD_SCALAR: write_float(output, dst, read_float(left, a, fp16) + alpha, fp16); break;
-            case SUBTRACT: write_float(output, dst, read_float(left, a, fp16) - alpha * read_float(right, b, fp16), fp16); break;
-            case DIVIDE_TENSOR: write_float(output, dst, read_float(left, a, fp16) / read_float(right, b, fp16), fp16); break;
-            case DIVIDE_TRUNC: write_float(output, dst, trunc(read_float(left, a, fp16) / read_float(right, b, fp16)), fp16); break;
-            case DIVIDE_FLOOR: write_float(output, dst, rounded_float_divide(read_float(left, a, fp16), read_float(right, b, fp16)), fp16); break;
-            case POW_SCALAR: write_float(output, dst, pow(read_float(left, a, fp16), alpha), fp16); break;
-            case POW_TENSOR: write_float(output, dst, pow(read_float(left, a, fp16), read_float(right, b, fp16)), fp16); break;
-            case CLAMP: write_float(output, dst, min_nan(max_nan(read_float(left, a, fp16), alpha), beta), fp16); break;
-            case RECIPROCAL: write_float(output, dst, 1.0f / read_float(left, a, fp16), fp16); break;
-            case TANH_BACKWARD: write_float(output, dst, read_float(left, a, fp16) * (1.0f - read_float(right, b, fp16) * read_float(right, b, fp16)), fp16); break;
-            case SIGMOID_BACKWARD: write_float(output, dst, read_float(left, a, fp16) * read_float(right, b, fp16) * (1.0f - read_float(right, b, fp16)), fp16); break;
-            case SILU_BACKWARD: {
-                const float sigmoid = logistic(read_float(right, b, fp16));
-                write_float(output, dst, read_float(left, a, fp16) * sigmoid * (1.0f + read_float(right, b, fp16) * (1.0f - sigmoid)), fp16);
-                break;
-            }
-            case GELU_BACKWARD: {
-                const float x = read_float(right, b, fp16);
-                write_float(output, dst, read_float(left, a, fp16) * (0.5f * (1.0f + erf(x * 0.7071067811865475f)) +
-                    x * 0.3989422804014327f * exp(-0.5f * x * x)), fp16);
-                break;
-            }
-            case GELU_TANH_BACKWARD: {
-                const float x = read_float(right, b, fp16);
-                const float t = tanh(gelu_tanh_inner(x));
-                write_float(output, dst, read_float(left, a, fp16) * (0.5f * (1.0f + t) + 0.5f * x * (1.0f - t * t) *
-                    0.7978845608028654f * (1.0f + 3.0f * 0.044715f * x * x)), fp16);
-                break;
-            }
-            case IS_FINITE: ((__global uchar*)output)[dst] = isfinite(read_float(left, a, fp16)) != 0; break;
-            case IS_NAN: ((__global uchar*)output)[dst] = isnan(read_float(left, a, fp16)) != 0; break;
-            case IS_INF: ((__global uchar*)output)[dst] = isinf(read_float(left, a, fp16)) != 0; break;
-            case EQ: ((__global uchar*)output)[dst] = read_float(left, a, fp16) == (beta != 0.0f ? alpha : read_float(right, b, fp16)); break;
-            case NE: ((__global uchar*)output)[dst] = read_float(left, a, fp16) != (beta != 0.0f ? alpha : read_float(right, b, fp16)); break;
-            case LT: ((__global uchar*)output)[dst] = read_float(left, a, fp16) < (beta != 0.0f ? alpha : read_float(right, b, fp16)); break;
-            case LE: ((__global uchar*)output)[dst] = read_float(left, a, fp16) <= (beta != 0.0f ? alpha : read_float(right, b, fp16)); break;
-            case GT: ((__global uchar*)output)[dst] = read_float(left, a, fp16) > (beta != 0.0f ? alpha : read_float(right, b, fp16)); break;
-            case GE: ((__global uchar*)output)[dst] = read_float(left, a, fp16) >= (beta != 0.0f ? alpha : read_float(right, b, fp16)); break;
-            case BOOL_AND:
-                ((__global uchar*)output)[dst] = ((__global const uchar*)left)[a] &
-                                                ((__global const uchar*)right)[b];
-                break;
-            case MAXIMUM: write_float(output, dst, max_nan(read_float(left, a, fp16), read_float(right, b, fp16)), fp16); break;
-            case MINIMUM: write_float(output, dst, min_nan(read_float(left, a, fp16), read_float(right, b, fp16)), fp16); break;
-            case SIN: write_float(output, dst, sin(read_float(left, a, fp16)), fp16); break;
-            case COS: write_float(output, dst, cos(read_float(left, a, fp16)), fp16); break;
-            case NEG: write_float(output, dst, -read_float(left, a, fp16), fp16); break;
-            case LOGICAL_AND:
-                ((__global uchar*)output)[dst] = (read_float(left, a, fp16) != 0.0f) && (read_float(right, b, fp16) != 0.0f);
-                break;
-            case LOGICAL_OR:
-                ((__global uchar*)output)[dst] = (read_float(left, a, fp16) != 0.0f) || (read_float(right, b, fp16) != 0.0f);
-                break;
-            case LOGICAL_NOT:
-                ((__global uchar*)output)[dst] = read_float(left, a, fp16) == 0.0f;
-                break;
-            case LOGICAL_XOR:
-                ((__global uchar*)output)[dst] = (read_float(left, a, fp16) != 0.0f) != (read_float(right, b, fp16) != 0.0f);
-                break;
-            case SUB_SCALAR: write_float(output, dst, read_float(left, a, fp16) - alpha, fp16); break;
-            case RSUB_SCALAR: write_float(output, dst, alpha - beta * read_float(left, a, fp16), fp16); break;
-            case ATAN2: write_float(output, dst, atan2(read_float(left, a, fp16), read_float(right, b, fp16)), fp16); break;
-            case ERF: write_float(output, dst, erf(read_float(left, a, fp16)), fp16); break;
-            case LOG1P: write_float(output, dst, log1p(read_float(left, a, fp16)), fp16); break;
-            case EXPM1: write_float(output, dst, expm1(read_float(left, a, fp16)), fp16); break;
-            case FMOD_TENSOR: write_float(output, dst, fmod(read_float(left, a, fp16), read_float(right, b, fp16)), fp16); break;
-            case FMOD_SCALAR: write_float(output, dst, fmod(read_float(left, a, fp16), alpha), fp16); break;
-            case REM_TENSOR: {
-                const float x = read_float(left, a, fp16), y = read_float(right, b, fp16);
-                float r = fmod(x, y);
-                if (r != 0.0f && ((r < 0.0f) != (y < 0.0f))) r += y;
-                write_float(output, dst, r, fp16);
-                break;
-            }
-            case REM_SCALAR: {
-                const float x = read_float(left, a, fp16);
-                float r = fmod(x, alpha);
-                if (r != 0.0f && ((r < 0.0f) != (alpha < 0.0f))) r += alpha;
-                write_float(output, dst, r, fp16);
-                break;
-            }
-            case EXP2: { const float x = read_float(left, a, fp16); write_float(output, dst, exp2(x), fp16); break; }
-            case LOG2: { const float x = read_float(left, a, fp16); write_float(output, dst, log2(x), fp16); break; }
-            case LOG10: { const float x = read_float(left, a, fp16); write_float(output, dst, log10(x), fp16); break; }
-            case TAN: { const float x = read_float(left, a, fp16); write_float(output, dst, tan(x), fp16); break; }
-            case ASIN: { const float x = read_float(left, a, fp16); write_float(output, dst, asin(x), fp16); break; }
-            case ACOS: { const float x = read_float(left, a, fp16); write_float(output, dst, acos(x), fp16); break; }
-            case ATAN: { const float x = read_float(left, a, fp16); write_float(output, dst, atan(x), fp16); break; }
-            case SINH: { const float x = read_float(left, a, fp16); write_float(output, dst, sinh(x), fp16); break; }
-            case COSH: { const float x = read_float(left, a, fp16); write_float(output, dst, cosh(x), fp16); break; }
-            case ASINH: { const float x = read_float(left, a, fp16); write_float(output, dst, asinh(x), fp16); break; }
-            case ACOSH: { const float x = read_float(left, a, fp16); write_float(output, dst, acosh(x), fp16); break; }
-            case ATANH: { const float x = read_float(left, a, fp16); write_float(output, dst, atanh(x), fp16); break; }
-            case ERFC: { const float x = read_float(left, a, fp16); write_float(output, dst, erfc(x), fp16); break; }
-            case FRAC: { const float x = read_float(left, a, fp16); write_float(output, dst, x - trunc(x), fp16); break; }
-            case ROUND: { const float x = read_float(left, a, fp16); write_float(output, dst, rint(x), fp16); break; }
-            case SIGN: { const float x = read_float(left, a, fp16); write_float(output, dst, (float)((x > 0.0f) - (x < 0.0f)), fp16); break; }
-            case ROUND_DECIMALS: { const float x = read_float(left, a, fp16); write_float(output, dst, beta > 0.0f ? rint(x * alpha) / alpha : rint(x / alpha) * alpha, fp16); break; }
-            case SOFTPLUS: { const float x = read_float(left, a, fp16); write_float(output, dst, x * alpha > beta ? x : (fmax(x * alpha, 0.0f) + log1p(exp(-fabs(x * alpha)))) / alpha, fp16); break; }
-            case LOG_SIGMOID: { const float x = read_float(left, a, fp16); write_float(output, dst, fmin(x, 0.0f) - log1p(exp(-fabs(x))), fp16); break; }
-            case LOG_SIGMOID_BUFFER: { const float x = read_float(left, a, fp16); write_float(output, dst, exp(-fabs(x)), fp16); break; }
-            case SOFTPLUS_BACKWARD: { const float z = alpha * read_float(right, b, fp16); write_float(output, dst, read_float(left, a, fp16) * (z > beta ? 1.0f : logistic(z)), fp16); break; }
-            case LOG_SIGMOID_BACKWARD: write_float(output, dst, read_float(left, a, fp16) * logistic(-read_float(right, b, fp16)), fp16); break;
-            case REM_SCALAR_TENSOR: {
-                const float y = read_float(left, a, fp16);
-                float r = fmod(alpha, y);
-                if (r != 0.0f && ((r < 0.0f) != (y < 0.0f))) r += y;
-                write_float(output, dst, r, fp16);
-                break;
-            }
-        }
+        eval_ew_item(output, left, right, dst, a, b, alpha, beta, op, fp16);
     }
 }
 
@@ -1346,6 +1318,46 @@ __kernel void embedding_gradient_indexed(__global float* output, __global const 
     write_float(output, row * width + column, value, fp16);
 }
 
+inline void emb_atomic_add_f32(__global float* addr, float val) {
+    if (val == 0.0f) return;
+    volatile __global uint* uaddr = (volatile __global uint*)addr;
+    uint old_bits = *uaddr;
+    while (true) {
+        uint new_bits = as_uint(as_float(old_bits) + val);
+        uint prev = atomic_cmpxchg(uaddr, old_bits, new_bits);
+        if (prev == old_bits) break;
+        old_bits = prev;
+    }
+}
+
+__kernel void embedding_count_freq(volatile __global uint* counts, __global const uchar* indices,
+                                   ulong offset, ulong stride, ulong weights, ulong count,
+                                   long padding, uint index_type) {
+    const ulong token = get_global_id(0);
+    if (token >= count) return;
+    const long row = read_integer(indices, offset + token * stride, index_type);
+    if (row < 0 || (ulong)row >= weights || row == padding) return;
+    atomic_inc(counts + row);
+}
+
+__kernel void embedding_scatter_add_fp32(__global float* output, __global const float* grad,
+                                         __global const uchar* indices, __global const uint* counts,
+                                         ulong index_offset, ulong index_stride, ulong grad_offset,
+                                         ulong grad_row, ulong grad_column, ulong weights, ulong count,
+                                         ulong width, long padding, uint index_type, uint scale, uint grad_fp16) {
+    const ulong col = get_global_id(0);
+    const ulong tok = get_global_id(1);
+    if (col >= width || tok >= count) return;
+    const long row = read_integer(indices, index_offset + tok * index_stride, index_type);
+    if (row < 0 || (ulong)row >= weights || row == padding) return;
+    float g = read_float(grad, grad_offset + tok * grad_row + col * grad_column, grad_fp16);
+    if (scale) {
+        const uint freq = counts[row];
+        if (freq > 1u) g /= convert_float(freq);
+    }
+    emb_atomic_add_f32(output + (ulong)row * width + col, g);
+}
+
 __kernel void nll_loss(__global float* output, __global float* weights, volatile __global int* invalid,
                        __global const float* input, __global const long* target,
                        __global const float* weight, __global const float* grad,
@@ -1660,9 +1672,16 @@ __kernel void sum_all_stage1(__global float* partial, __global const float* inpu
     const uint group = get_local_size(0);
     const ulong gid = get_global_id(0);
     const ulong stride = get_global_size(0);
-    float acc = 0.0f;
-    for (ulong i = gid; i < length; i += stride) {
-        acc += input[offset + i];
+    const __global float* src = input + offset;
+    const ulong vec_len = length >> 2;
+    float4 vacc = (float4)(0.0f);
+    for (ulong v = gid; v < vec_len; v += stride) {
+        vacc += vload4(v, src);
+    }
+    float acc = (vacc.s0 + vacc.s1) + (vacc.s2 + vacc.s3);
+    const ulong tail_start = vec_len << 2;
+    for (ulong i = tail_start + gid; i < length; i += stride) {
+        acc += src[i];
     }
     scratch[lane] = acc;
     barrier(CLK_LOCAL_MEM_FENCE);
@@ -1698,15 +1717,52 @@ __kernel void sum_all_stage2(__global float* output, __global const float* parti
 
 __kernel void sum_2d_dim0(__global float* output, __global const float* input,
                           ulong offset, int rows, int cols, uint average) {
-    const int col = get_global_id(0);
-    if (col >= cols) return;
+    __local float smem[16][16];
+    const uint lx = get_local_id(0);
+    const uint ly = get_local_id(1);
+    const int col = (int)get_group_id(0) * 16 + (int)lx;
     float acc = 0.0f;
-    ulong idx = offset + (ulong)col;
-    for (int r = 0; r < rows; ++r) {
-        acc += input[idx];
-        idx += (ulong)cols;
+    if (col < cols) {
+        for (int r = (int)ly; r < rows; r += 16) {
+            acc += input[offset + (ulong)r * (ulong)cols + (ulong)col];
+        }
     }
-    output[col] = average ? acc / convert_float(rows) : acc;
+    smem[ly][lx] = acc;
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (ly < 8) smem[ly][lx] += smem[ly + 8][lx];
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (ly < 4) smem[ly][lx] += smem[ly + 4][lx];
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (ly < 2) smem[ly][lx] += smem[ly + 2][lx];
+    barrier(CLK_LOCAL_MEM_FENCE);
+    if (ly == 0 && col < cols) {
+        const float total = smem[0][lx] + smem[1][lx];
+        output[col] = average ? total / convert_float(rows) : total;
+    }
+}
+
+__kernel void matmul_split_k_reduce(__global float* output, __global const float* partial,
+                                    uint slices, ulong elements, float alpha, uint out_fp16) {
+    const ulong base = (ulong)get_global_id(0) * 4UL;
+    if (base >= elements) return;
+    if (base + 4UL <= elements) {
+        float4 acc = vload4(0, partial + base);
+        for (uint s = 1; s < slices; ++s) {
+            acc += vload4(0, partial + (ulong)s * elements + base);
+        }
+        acc *= alpha;
+        if (out_fp16) {
+            vstore_half4_rte(acc, 0, ((__global half*)output) + base);
+        } else {
+            vstore4(acc, 0, output + base);
+        }
+    } else {
+        for (ulong i = base; i < elements; ++i) {
+            float acc = partial[i];
+            for (uint s = 1; s < slices; ++s) acc += partial[(ulong)s * elements + i];
+            write_float(output, i, acc * alpha, out_fp16 != 0);
+        }
+    }
 }
 
 __kernel void sum_4d_nchw_c(__global float* output, __global const float* input,
@@ -1870,6 +1926,108 @@ __kernel void matmul_blocked_sg8_aligned_half(GEMM_ARGUMENTS) {
                 prod = beta * bv + prod;
             }
             vstore_half4_rte(prod, 0, out_h + dst);
+        }
+    }
+}
+
+__attribute__((intel_reqd_sub_group_size(8)))
+__kernel void matmul_blocked_sg8_aligned_half_f32out(GEMM_ARGUMENTS) {
+    const uint lx = get_local_id(0);
+    const uint ly = get_local_id(1);
+    uint gx, gy;
+    swizzle_gemm_groups(get_group_id(0), get_group_id(1), get_num_groups(0), get_num_groups(1), 4, &gx, &gy);
+    const size_t first_row = (size_t)gy * 128;
+    const size_t first_col = (size_t)gx * 64;
+    const size_t batch = get_group_id(2);
+    __global const half* left_h = ((__global const half*)left) + left_offset + batch * left_batch;
+    __global const half* right_h = ((__global const half*)right) + right_offset + batch * right_batch;
+
+    __local float a_tile[16][129];
+    __local float b_tile[16][65];
+
+    const bool lt = (left_row == 1 && left_col != 1);
+    const bool rt = (right_row == 1 && right_col != 1);
+    const uint tid = ly * 8 + lx;
+
+    float c[8][8];
+    #pragma unroll
+    for (int i = 0; i < 8; ++i)
+        #pragma unroll
+        for (int j = 0; j < 8; ++j) c[i][j] = 0.0f;
+
+    for (ulong k0 = 0; k0 < inner; k0 += 16) {
+        if (lt) {
+            const uint ac4 = (tid & 31) * 4;
+            const uint ar0 = tid >> 5;
+            #pragma unroll
+            for (int p = 0; p < 4; ++p) {
+                const uint kr = ar0 + p * 4;
+                vstore4(vload_half4(0, left_h + (k0 + kr) * left_col + first_row + ac4), 0, &a_tile[kr][ac4]);
+            }
+        } else {
+            const uint ak4 = (tid & 3) * 4;
+            const uint am0 = tid >> 2;
+            #pragma unroll
+            for (int p = 0; p < 4; ++p) {
+                const uint mr = am0 + p * 32;
+                const float4 v = vload_half4(0, left_h + (first_row + mr) * left_row + k0 + ak4);
+                a_tile[ak4][mr] = v.s0;
+                a_tile[ak4 + 1][mr] = v.s1;
+                a_tile[ak4 + 2][mr] = v.s2;
+                a_tile[ak4 + 3][mr] = v.s3;
+            }
+        }
+        if (rt) {
+            const uint bk4 = (tid & 3) * 4;
+            const uint bn0 = tid >> 2;
+            #pragma unroll
+            for (int p = 0; p < 2; ++p) {
+                const uint nr = bn0 + p * 32;
+                const float4 v = vload_half4(0, right_h + (first_col + nr) * right_col + k0 + bk4);
+                b_tile[bk4][nr] = v.s0;
+                b_tile[bk4 + 1][nr] = v.s1;
+                b_tile[bk4 + 2][nr] = v.s2;
+                b_tile[bk4 + 3][nr] = v.s3;
+            }
+        } else {
+            const uint bc4 = (tid & 15) * 4;
+            const uint br0 = tid >> 4;
+            #pragma unroll
+            for (int p = 0; p < 2; ++p) {
+                const uint kr = br0 + p * 8;
+                vstore4(vload_half4(0, right_h + (k0 + kr) * right_row + first_col + bc4), 0, &b_tile[kr][bc4]);
+            }
+        }
+        barrier(CLK_LOCAL_MEM_FENCE);
+
+        #pragma unroll
+        for (int k = 0; k < 16; ++k) {
+            const float4 bv0 = vload4(0, &b_tile[k][lx * 4]);
+            const float4 bv1 = vload4(0, &b_tile[k][lx * 4 + 32]);
+            #pragma unroll
+            for (int i = 0; i < 8; ++i) {
+                const float av = a_tile[k][ly * 8 + i];
+                c[i][0] = fma(av, bv0.s0, c[i][0]);
+                c[i][1] = fma(av, bv0.s1, c[i][1]);
+                c[i][2] = fma(av, bv0.s2, c[i][2]);
+                c[i][3] = fma(av, bv0.s3, c[i][3]);
+                c[i][4] = fma(av, bv1.s0, c[i][4]);
+                c[i][5] = fma(av, bv1.s1, c[i][5]);
+                c[i][6] = fma(av, bv1.s2, c[i][6]);
+                c[i][7] = fma(av, bv1.s3, c[i][7]);
+            }
+        }
+        barrier(CLK_LOCAL_MEM_FENCE);
+    }
+
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) {
+        const size_t row = first_row + ly * 8 + i;
+        #pragma unroll
+        for (int h = 0; h < 2; ++h) {
+            const size_t col = first_col + lx * 4 + h * 32;
+            const size_t dst = (batch * rows + row) * columns + col;
+            vstore4((float4)(c[i][h * 4], c[i][h * 4 + 1], c[i][h * 4 + 2], c[i][h * 4 + 3]), 0, output + dst);
         }
     }
 }
@@ -2041,32 +2199,159 @@ __kernel void softmax_lastdim_vec4(__global float* output, __global const float*
     __local float scratch[128];
     const uint lane = get_local_id(0);
     const uint group = get_local_size(0);
-    const ulong row = get_group_id(0) * width;
+    const ulong row = (ulong)get_group_id(0) * width;
     const __global float* source = input + input_offset + row;
     __global float* target = output + row;
-    const ulong vectors = width / 4;
-    float4 maximum = (float4)(-INFINITY);
-    for (ulong i = lane; i < vectors; i += group) maximum = fmax(maximum, vload4(i, source));
-    scratch[lane] = fmax(fmax(maximum.s0, maximum.s1), fmax(maximum.s2, maximum.s3));
+    const ulong vectors = width / 4UL;
+
+    // 2-pass online softmax: single input read for (max, exp-sum) + single write pass.
+    float m = -INFINITY;
+    float d = 0.0f;
+    for (ulong i = lane; i < vectors; i += group) {
+        const float4 x = vload4(i, source);
+        const float xm = fmax(fmax(x.s0, x.s1), fmax(x.s2, x.s3));
+        if (xm > m) {
+            if (d != 0.0f) d *= exp(m - xm);
+            m = xm;
+        }
+        if (m > -INFINITY || any(isnan(x))) {
+            const float4 e = exp(x - (float4)(m));
+            d += (e.s0 + e.s1) + (e.s2 + e.s3);
+        }
+    }
+    scratch[lane] = m;
     barrier(CLK_LOCAL_MEM_FENCE);
-    for (uint step = group / 2; step; step /= 2) {
+    for (uint step = group >> 1; step > 0; step >>= 1) {
         if (lane < step) scratch[lane] = fmax(scratch[lane], scratch[lane + step]);
         barrier(CLK_LOCAL_MEM_FENCE);
     }
-    const float4 mx = (float4)(scratch[0]);
+    const float max_val = scratch[0];
     barrier(CLK_LOCAL_MEM_FENCE);
-    float4 sums = (float4)(0.0f);
-    for (ulong i = lane; i < vectors; i += group) sums += exp(vload4(i, source) - mx);
-    scratch[lane] = (sums.s0 + sums.s1) + (sums.s2 + sums.s3);
+    const float scaled_d = (d != 0.0f && isfinite(max_val)) ? (d * exp(m - max_val)) : d;
+    scratch[lane] = scaled_d;
     barrier(CLK_LOCAL_MEM_FENCE);
-    for (uint step = group / 2; step; step /= 2) {
+    for (uint step = group >> 1; step > 0; step >>= 1) {
         if (lane < step) scratch[lane] += scratch[lane + step];
         barrier(CLK_LOCAL_MEM_FENCE);
     }
+    const float4 mx = (float4)(max_val);
     const float4 normalizer = (float4)(logarithmic ? log(scratch[0]) : 1.0f / scratch[0]);
+    if (logarithmic) {
+        const float4 shift = mx + normalizer;
+        for (ulong i = lane; i < vectors; i += group) {
+            vstore4(vload4(i, source) - shift, i, target);
+        }
+    } else {
+        for (ulong i = lane; i < vectors; i += group) {
+            vstore4(exp(vload4(i, source) - mx) * normalizer, i, target);
+        }
+    }
+}
+
+__kernel void softmax_lastdim_vec4_fp16(__global half* output, __global const half* input,
+                                        ulong input_offset, ulong width, uint logarithmic) {
+    __local float scratch[128];
+    const uint lane = get_local_id(0);
+    const uint group = get_local_size(0);
+    const ulong row = (ulong)get_group_id(0) * width;
+    const __global half* source = input + input_offset + row;
+    __global half* target = output + row;
+    const ulong vectors = width / 4UL;
+
+    float m = -INFINITY;
+    float d = 0.0f;
     for (ulong i = lane; i < vectors; i += group) {
-        const float4 shifted = vload4(i, source) - mx;
-        vstore4(logarithmic ? shifted - normalizer : exp(shifted) * normalizer, i, target);
+        const float4 x = vload_half4(0, source + (i << 2));
+        const float xm = fmax(fmax(x.s0, x.s1), fmax(x.s2, x.s3));
+        if (xm > m) {
+            if (d != 0.0f) d *= exp(m - xm);
+            m = xm;
+        }
+        if (m > -INFINITY || any(isnan(x))) {
+            const float4 e = exp(x - (float4)(m));
+            d += (e.s0 + e.s1) + (e.s2 + e.s3);
+        }
+    }
+    scratch[lane] = m;
+    barrier(CLK_LOCAL_MEM_FENCE);
+    for (uint step = group >> 1; step > 0; step >>= 1) {
+        if (lane < step) scratch[lane] = fmax(scratch[lane], scratch[lane + step]);
+        barrier(CLK_LOCAL_MEM_FENCE);
+    }
+    const float max_val = scratch[0];
+    barrier(CLK_LOCAL_MEM_FENCE);
+    const float scaled_d = (d != 0.0f && isfinite(max_val)) ? (d * exp(m - max_val)) : d;
+    scratch[lane] = scaled_d;
+    barrier(CLK_LOCAL_MEM_FENCE);
+    for (uint step = group >> 1; step > 0; step >>= 1) {
+        if (lane < step) scratch[lane] += scratch[lane + step];
+        barrier(CLK_LOCAL_MEM_FENCE);
+    }
+    const float4 mx = (float4)(max_val);
+    const float4 normalizer = (float4)(logarithmic ? log(scratch[0]) : 1.0f / scratch[0]);
+    if (logarithmic) {
+        const float4 shift = mx + normalizer;
+        for (ulong i = lane; i < vectors; i += group) {
+            vstore_half4_rte(vload_half4(0, source + (i << 2)) - shift, 0, target + (i << 2));
+        }
+    } else {
+        for (ulong i = lane; i < vectors; i += group) {
+            vstore_half4_rte(exp(vload_half4(0, source + (i << 2)) - mx) * normalizer, 0, target + (i << 2));
+        }
+    }
+}
+
+__kernel void softmax_backward_lastdim_vec4(__global float* grad_in, __global const float* grad_out,
+                                            __global const float* output,
+                                            ulong gi_off, ulong go_off, ulong o_off,
+                                            ulong width, uint logarithmic, uint fp16) {
+    __local float scratch[128];
+    const uint lane = get_local_id(0);
+    const uint group = get_local_size(0);
+    const ulong r_off = (ulong)get_group_id(0) * width;
+    const ulong vectors = width / 4UL;
+    const bool h = fp16 != 0;
+    float4 vacc = (float4)(0.0f);
+    if (!h) {
+        const __global float* go = grad_out + go_off + r_off;
+        const __global float* out = output + o_off + r_off;
+        for (ulong i = lane; i < vectors; i += group) {
+            const float4 g = vload4(i, go);
+            vacc = logarithmic ? (vacc + g) : fma(g, vload4(i, out), vacc);
+        }
+    } else {
+        const __global half* go = ((__global const half*)grad_out) + go_off + r_off;
+        const __global half* out = ((__global const half*)output) + o_off + r_off;
+        for (ulong i = lane; i < vectors; i += group) {
+            const float4 g = vload_half4(0, go + (i << 2));
+            vacc = logarithmic ? (vacc + g) : fma(g, vload_half4(0, out + (i << 2)), vacc);
+        }
+    }
+    scratch[lane] = (vacc.s0 + vacc.s1) + (vacc.s2 + vacc.s3);
+    barrier(CLK_LOCAL_MEM_FENCE);
+    for (uint s = group >> 1; s > 0; s >>= 1) {
+        if (lane < s) scratch[lane] += scratch[lane + s];
+        barrier(CLK_LOCAL_MEM_FENCE);
+    }
+    const float4 total = (float4)(scratch[0]);
+    if (!h) {
+        const __global float* go = grad_out + go_off + r_off;
+        const __global float* out = output + o_off + r_off;
+        __global float* gi = grad_in + gi_off + r_off;
+        for (ulong i = lane; i < vectors; i += group) {
+            const float4 g = vload4(i, go);
+            const float4 y = vload4(i, out);
+            vstore4(logarithmic ? (g - exp(y) * total) : ((g - total) * y), i, gi);
+        }
+    } else {
+        const __global half* go = ((__global const half*)grad_out) + go_off + r_off;
+        const __global half* out = ((__global const half*)output) + o_off + r_off;
+        __global half* gi = ((__global half*)grad_in) + gi_off + r_off;
+        for (ulong i = lane; i < vectors; i += group) {
+            const float4 g = vload_half4(0, go + (i << 2));
+            const float4 y = vload_half4(0, out + (i << 2));
+            vstore_half4_rte(logarithmic ? (g - exp(y) * total) : ((g - total) * y), 0, gi + (i << 2));
+        }
     }
 }
 
@@ -2208,8 +2493,10 @@ __kernel void amp_unscale(__global float* grad, __global uint* found_inf,
     bool finite = true;
     for (ulong i = first; i < min(length, first + 4); ++i) {
         const float value = read_float(grad, grad_offset + i, fp16);
-        finite = finite && isfinite(value);
-        if (scale != 1.0f) write_float(grad, grad_offset + i, value * scale, fp16);
+        const float unscaled = (scale != 1.0f) ? (value * scale) : value;
+        const bool elem_finite = isfinite(unscaled) && (!fp16 || fabs(unscaled) < 65520.0f);
+        finite = finite && elem_finite;
+        if (scale != 1.0f) write_float(grad, grad_offset + i, unscaled, fp16);
     }
     if (!finite) atomic_xchg(found_inf + found_offset, as_uint(1.0f));
 }
@@ -2232,133 +2519,54 @@ __kernel void amp_update_scale(__global float* scale, __global int* growth, __gl
     }
 }
 
-)CLC",
-R"CLC(
-inline void eval_ew_item(__global float* output, __global const float* left, __global const float* right,
-                         ulong dst, ulong a, ulong b, float alpha, float beta, uint op, uint fp16) {
-    enum {
-        ADD, MULTIPLY, RELU, COPY, FILL, SCALE, THRESHOLD_BACKWARD,
-        SQUARED_DIFFERENCE, SCALED_DIFFERENCE, DIVIDE, CEIL, FLOOR, TRUNC, ABS, SQRT,
-        RSQRT, EXP, LOG, TANH, SIGMOID, SILU, GELU, GELU_TANH, ADD_SCALAR, SUBTRACT,
-        DIVIDE_TENSOR, POW_SCALAR, POW_TENSOR, CLAMP, RECIPROCAL, TANH_BACKWARD,
-        SIGMOID_BACKWARD, SILU_BACKWARD, GELU_BACKWARD, GELU_TANH_BACKWARD,
-        IS_FINITE, IS_NAN, IS_INF, EQ, NE, LT, LE, GT, GE, BOOL_AND, MAXIMUM, MINIMUM,
-        SIN, COS, NEG, LOGICAL_AND, LOGICAL_OR, LOGICAL_NOT, LOGICAL_XOR, SUB_SCALAR, RSUB_SCALAR,
-        ATAN2, ERF, LOG1P, EXPM1, FMOD_TENSOR, FMOD_SCALAR, REM_TENSOR, REM_SCALAR, REM_SCALAR_TENSOR,
-        EXP2, LOG2, LOG10, TAN, ASIN, ACOS, ATAN, SINH, COSH, ASINH, ACOSH, ATANH, ERFC, FRAC, ROUND, SIGN, ROUND_DECIMALS, SOFTPLUS, LOG_SIGMOID, LOG_SIGMOID_BUFFER, SOFTPLUS_BACKWARD, LOG_SIGMOID_BACKWARD, DIVIDE_TRUNC, DIVIDE_FLOOR
-    };
+__kernel void dropout_forward_contiguous(
+    __global float* output, __global uchar* mask, __global const float* input,
+    ulong length, ulong in_offset, ulong seed, ulong start,
+    float keep_prob, float scale, uint fp16
+) {
+    const ulong block = get_global_id(0);
+    const ulong base = block * 4UL;
+    if (base >= length) return;
+    const uint4 bits = philox(seed, start + block);
+    const float4 unit = convert_float4(bits >> 8) * 0x1.0p-24f;
     const bool h = fp16 != 0;
-    switch (op) {
-        case ADD: write_float(output, dst, read_float(left, a, h) + alpha * read_float(right, b, h), h); break;
-        case MULTIPLY: write_float(output, dst, read_float(left, a, h) * read_float(right, b, h), h); break;
-        case RELU: { const float v = read_float(left, a, h); write_float(output, dst, v <= 0.0f ? 0.0f : v, h); break; }
-        case COPY: write_float(output, dst, read_float(left, a, h), h); break;
-        case FILL: write_float(output, dst, alpha, h); break;
-        case SCALE: write_float(output, dst, alpha * read_float(left, a, h), h); break;
-        case THRESHOLD_BACKWARD: write_float(output, dst, read_float(right, b, h) <= alpha ? 0.0f : read_float(left, a, h), h); break;
-        case SQUARED_DIFFERENCE: { const float d = read_float(left, a, h) - read_float(right, b, h); write_float(output, dst, d * d, h); break; }
-        case SCALED_DIFFERENCE: write_float(output, dst, alpha * (read_float(left, a, h) - read_float(right, b, h)), h); break;
-        case DIVIDE: write_float(output, dst, read_float(left, a, h) / alpha, h); break;
-        case CEIL: write_float(output, dst, ceil(read_float(left, a, h)), h); break;
-        case FLOOR: write_float(output, dst, floor(read_float(left, a, h)), h); break;
-        case TRUNC: write_float(output, dst, trunc(read_float(left, a, h)), h); break;
-        case ABS: write_float(output, dst, fabs(read_float(left, a, h)), h); break;
-        case SQRT: write_float(output, dst, sqrt(read_float(left, a, h)), h); break;
-        case RSQRT: write_float(output, dst, rsqrt(read_float(left, a, h)), h); break;
-        case EXP: write_float(output, dst, exp(read_float(left, a, h)), h); break;
-        case LOG: write_float(output, dst, log(read_float(left, a, h)), h); break;
-        case TANH: write_float(output, dst, tanh(read_float(left, a, h)), h); break;
-        case SIGMOID: write_float(output, dst, logistic(read_float(left, a, h)), h); break;
-        case SILU: { const float x = read_float(left, a, h); write_float(output, dst, x * logistic(x), h); break; }
-        case GELU: { const float x = read_float(left, a, h); write_float(output, dst, 0.5f * x * (1.0f + erf(x * 0.7071067811865475f)), h); break; }
-        case GELU_TANH: { const float x = read_float(left, a, h); write_float(output, dst, 0.5f * x * (1.0f + tanh(gelu_tanh_inner(x))), h); break; }
-        case ADD_SCALAR: write_float(output, dst, read_float(left, a, h) + alpha, h); break;
-        case SUBTRACT: write_float(output, dst, read_float(left, a, h) - alpha * read_float(right, b, h), h); break;
-        case DIVIDE_TENSOR: write_float(output, dst, read_float(left, a, h) / read_float(right, b, h), h); break;
-        case DIVIDE_TRUNC: write_float(output, dst, trunc(read_float(left, a, h) / read_float(right, b, h)), h); break;
-        case DIVIDE_FLOOR: write_float(output, dst, rounded_float_divide(read_float(left, a, h), read_float(right, b, h)), h); break;
-        case POW_SCALAR: write_float(output, dst, pow(read_float(left, a, h), alpha), h); break;
-        case POW_TENSOR: write_float(output, dst, pow(read_float(left, a, h), read_float(right, b, h)), h); break;
-        case CLAMP: write_float(output, dst, min_nan(max_nan(read_float(left, a, h), alpha), beta), h); break;
-        case RECIPROCAL: write_float(output, dst, 1.0f / read_float(left, a, h), h); break;
-        case TANH_BACKWARD: { const float y = read_float(right, b, h); write_float(output, dst, read_float(left, a, h) * (1.0f - y * y), h); break; }
-        case SIGMOID_BACKWARD: { const float y = read_float(right, b, h); write_float(output, dst, read_float(left, a, h) * y * (1.0f - y), h); break; }
-        case SILU_BACKWARD: { const float x = read_float(right, b, h); const float s = logistic(x); write_float(output, dst, read_float(left, a, h) * s * (1.0f + x * (1.0f - s)), h); break; }
-        case GELU_BACKWARD: { const float x = read_float(right, b, h); write_float(output, dst, read_float(left, a, h) * (0.5f * (1.0f + erf(x * 0.7071067811865475f)) + x * 0.3989422804014327f * exp(-0.5f * x * x)), h); break; }
-        case GELU_TANH_BACKWARD: { const float x = read_float(right, b, h); const float t = tanh(gelu_tanh_inner(x)); write_float(output, dst, read_float(left, a, h) * (0.5f * (1.0f + t) + 0.5f * x * (1.0f - t * t) * 0.7978845608028654f * (1.0f + 3.0f * 0.044715f * x * x)), h); break; }
-        case IS_FINITE: ((__global uchar*)output)[dst] = isfinite(read_float(left, a, h)) != 0; break;
-        case IS_NAN: ((__global uchar*)output)[dst] = isnan(read_float(left, a, h)) != 0; break;
-        case IS_INF: ((__global uchar*)output)[dst] = isinf(read_float(left, a, h)) != 0; break;
-        case EQ: ((__global uchar*)output)[dst] = read_float(left, a, h) == (beta != 0.0f ? alpha : read_float(right, b, h)); break;
-        case NE: ((__global uchar*)output)[dst] = read_float(left, a, h) != (beta != 0.0f ? alpha : read_float(right, b, h)); break;
-        case LT: ((__global uchar*)output)[dst] = read_float(left, a, h) < (beta != 0.0f ? alpha : read_float(right, b, h)); break;
-        case LE: ((__global uchar*)output)[dst] = read_float(left, a, h) <= (beta != 0.0f ? alpha : read_float(right, b, h)); break;
-        case GT: ((__global uchar*)output)[dst] = read_float(left, a, h) > (beta != 0.0f ? alpha : read_float(right, b, h)); break;
-        case GE: ((__global uchar*)output)[dst] = read_float(left, a, h) >= (beta != 0.0f ? alpha : read_float(right, b, h)); break;
-        case BOOL_AND: ((__global uchar*)output)[dst] = ((__global const uchar*)left)[a] & ((__global const uchar*)right)[b]; break;
-        case MAXIMUM: write_float(output, dst, max_nan(read_float(left, a, h), read_float(right, b, h)), h); break;
-        case MINIMUM: write_float(output, dst, min_nan(read_float(left, a, h), read_float(right, b, h)), h); break;
-        case SIN: write_float(output, dst, sin(read_float(left, a, h)), h); break;
-        case COS: write_float(output, dst, cos(read_float(left, a, h)), h); break;
-        case NEG: write_float(output, dst, -read_float(left, a, h), h); break;
-        case LOGICAL_AND: ((__global uchar*)output)[dst] = (read_float(left, a, h) != 0.0f) && (read_float(right, b, h) != 0.0f); break;
-        case LOGICAL_OR: ((__global uchar*)output)[dst] = (read_float(left, a, h) != 0.0f) || (read_float(right, b, h) != 0.0f); break;
-        case LOGICAL_NOT: ((__global uchar*)output)[dst] = read_float(left, a, h) == 0.0f; break;
-        case LOGICAL_XOR: ((__global uchar*)output)[dst] = (read_float(left, a, h) != 0.0f) != (read_float(right, b, h) != 0.0f); break;
-        case SUB_SCALAR: write_float(output, dst, read_float(left, a, h) - alpha, h); break;
-        case RSUB_SCALAR: write_float(output, dst, alpha - beta * read_float(left, a, h), h); break;
-        case ATAN2: write_float(output, dst, atan2(read_float(left, a, h), read_float(right, b, h)), h); break;
-        case ERF: write_float(output, dst, erf(read_float(left, a, h)), h); break;
-        case LOG1P: write_float(output, dst, log1p(read_float(left, a, h)), h); break;
-        case EXPM1: write_float(output, dst, expm1(read_float(left, a, h)), h); break;
-        case FMOD_TENSOR: write_float(output, dst, fmod(read_float(left, a, h), read_float(right, b, h)), h); break;
-        case FMOD_SCALAR: write_float(output, dst, fmod(read_float(left, a, h), alpha), h); break;
-        case REM_TENSOR: {
-            const float x = read_float(left, a, h), y = read_float(right, b, h);
-            float r = fmod(x, y);
-            if (r != 0.0f && ((r < 0.0f) != (y < 0.0f))) r += y;
-            write_float(output, dst, r, h);
-            break;
-        }
-        case REM_SCALAR: {
-            const float x = read_float(left, a, h);
-            float r = fmod(x, alpha);
-            if (r != 0.0f && ((r < 0.0f) != (alpha < 0.0f))) r += alpha;
-            write_float(output, dst, r, h);
-            break;
-        }
-        case EXP2: { const float x = read_float(left, a, h); write_float(output, dst, exp2(x), h); break; }
-        case LOG2: { const float x = read_float(left, a, h); write_float(output, dst, log2(x), h); break; }
-        case LOG10: { const float x = read_float(left, a, h); write_float(output, dst, log10(x), h); break; }
-        case TAN: { const float x = read_float(left, a, h); write_float(output, dst, tan(x), h); break; }
-        case ASIN: { const float x = read_float(left, a, h); write_float(output, dst, asin(x), h); break; }
-        case ACOS: { const float x = read_float(left, a, h); write_float(output, dst, acos(x), h); break; }
-        case ATAN: { const float x = read_float(left, a, h); write_float(output, dst, atan(x), h); break; }
-        case SINH: { const float x = read_float(left, a, h); write_float(output, dst, sinh(x), h); break; }
-        case COSH: { const float x = read_float(left, a, h); write_float(output, dst, cosh(x), h); break; }
-        case ASINH: { const float x = read_float(left, a, h); write_float(output, dst, asinh(x), h); break; }
-        case ACOSH: { const float x = read_float(left, a, h); write_float(output, dst, acosh(x), h); break; }
-        case ATANH: { const float x = read_float(left, a, h); write_float(output, dst, atanh(x), h); break; }
-        case ERFC: { const float x = read_float(left, a, h); write_float(output, dst, erfc(x), h); break; }
-        case FRAC: { const float x = read_float(left, a, h); write_float(output, dst, x - trunc(x), h); break; }
-        case ROUND: { const float x = read_float(left, a, h); write_float(output, dst, rint(x), h); break; }
-        case SIGN: { const float x = read_float(left, a, h); write_float(output, dst, (float)((x > 0.0f) - (x < 0.0f)), h); break; }
-        case ROUND_DECIMALS: { const float x = read_float(left, a, h); write_float(output, dst, beta > 0.0f ? rint(x * alpha) / alpha : rint(x / alpha) * alpha, h); break; }
-        case SOFTPLUS: { const float x = read_float(left, a, h); write_float(output, dst, x * alpha > beta ? x : (fmax(x * alpha, 0.0f) + log1p(exp(-fabs(x * alpha)))) / alpha, h); break; }
-        case LOG_SIGMOID: { const float x = read_float(left, a, h); write_float(output, dst, fmin(x, 0.0f) - log1p(exp(-fabs(x))), h); break; }
-        case LOG_SIGMOID_BUFFER: { const float x = read_float(left, a, h); write_float(output, dst, exp(-fabs(x)), h); break; }
-        case SOFTPLUS_BACKWARD: { const float z = alpha * read_float(right, b, h); write_float(output, dst, read_float(left, a, h) * (z > beta ? 1.0f : logistic(z)), h); break; }
-        case LOG_SIGMOID_BACKWARD: write_float(output, dst, read_float(left, a, h) * logistic(-read_float(right, b, h)), h); break;
-        case REM_SCALAR_TENSOR: {
-            const float y = read_float(left, a, h);
-            float r = fmod(alpha, y);
-            if (r != 0.0f && ((r < 0.0f) != (y < 0.0f))) r += y;
-            write_float(output, dst, r, h);
-            break;
-        }
+    const float u[4] = {unit.x, unit.y, unit.z, unit.w};
+    for (uint lane = 0; lane < 4 && base + lane < length; ++lane) {
+        const ulong idx = base + lane;
+        const uchar keep = (u[lane] < keep_prob) ? (uchar)1 : (uchar)0;
+        mask[idx] = keep;
+        const float val = keep ? (read_float(input, in_offset + idx, h) * scale) : 0.0f;
+        write_float(output, idx, val, h);
     }
 }
 
+__kernel void dropout_backward_contiguous(
+    __global float* output, __global const float* grad, __global const uchar* mask,
+    ulong length, ulong grad_offset, ulong mask_offset, float scale, uint fp16
+) {
+    const ulong base = get_global_id(0) * 4UL;
+    if (base >= length) return;
+    const bool h = fp16 != 0;
+    if (!h && base + 4UL <= length) {
+        const float4 g = vload4(0, grad + grad_offset + base);
+        const uchar4 m = vload4(0, mask + mask_offset + base);
+        const float4 res = (float4)(
+            m.x ? g.x * scale : 0.0f,
+            m.y ? g.y * scale : 0.0f,
+            m.z ? g.z * scale : 0.0f,
+            m.w ? g.w * scale : 0.0f);
+        vstore4(res, 0, output + base);
+        return;
+    }
+    for (uint lane = 0; lane < 4 && base + lane < length; ++lane) {
+        const ulong idx = base + lane;
+        const float val = mask[mask_offset + idx] ? (read_float(grad, grad_offset + idx, h) * scale) : 0.0f;
+        write_float(output, idx, val, h);
+    }
+}
+
+)CLC",
+R"CLC(
 __kernel void contiguous_elementwise_kernel(
     __global float* output, __global const float* left, __global const float* right,
     ulong length, ulong out_off, ulong left_off, ulong right_off,
@@ -2399,6 +2607,78 @@ __kernel void gelu_contiguous_fp32(__global float* output, __global const float*
             output[output_offset + j] = (0.5f * x) * (1.0f + erf(x * 0.7071067811865475f));
         }
     }
+}
+
+inline float4 eval_fast_vec4(float4 a, float4 b, float alpha, float beta, uint fast_op) {
+    switch (fast_op) {
+        case 0: return fma((float4)(alpha), b, a);
+        case 1: return fma((float4)(-alpha), b, a);
+        case 2: return a * b;
+        case 3: return a / b;
+        case 4: return a * alpha;
+        case 5: return a + alpha;
+        case 6: return a - alpha;
+        case 7: return select(a, (float4)(0.0f), a <= (float4)(0.0f));
+        case 8: return a / (1.0f + exp(-a));
+        case 9: return (0.5f * a) * (1.0f + erf(a * 0.7071067811865475f));
+        case 10: return (0.5f * a) * (1.0f + tanh(0.7978845608028654f * fma((float4)(0.044715f), a * a * a, a)));
+        case 11: return 1.0f / (1.0f + exp(-a));
+        case 12: return tanh(a);
+        case 13: return -a;
+        case 14: return exp(a);
+        case 15: return a;
+        default: return select(fmin(fmax(a, (float4)(alpha)), (float4)(beta)), a, isnan(a));
+    }
+}
+
+__kernel void contiguous_fp16_vec4(
+    __global half* output, __global const half* left, __global const half* right,
+    ulong length, ulong out_off, ulong left_off, ulong right_off,
+    float alpha, float beta, uint fast_op, uint binary
+) {
+    const ulong base = (ulong)get_global_id(0) * 4UL;
+    if (base >= length) return;
+    if (base + 4UL <= length) {
+        const float4 a = vload_half4(0, left + left_off + base);
+        const float4 b = binary ? vload_half4(0, right + right_off + base) : (float4)(0.0f);
+        vstore_half4_rte(eval_fast_vec4(a, b, alpha, beta, fast_op), 0, output + out_off + base);
+        return;
+    }
+    const uint rem = (uint)(length - base);
+    float4 a = (float4)(0.0f);
+    float4 b = (float4)(0.0f);
+    if (rem > 0) { a.s0 = vload_half(left_off + base, left); if (binary) b.s0 = vload_half(right_off + base, right); }
+    if (rem > 1) { a.s1 = vload_half(left_off + base + 1UL, left); if (binary) b.s1 = vload_half(right_off + base + 1UL, right); }
+    if (rem > 2) { a.s2 = vload_half(left_off + base + 2UL, left); if (binary) b.s2 = vload_half(right_off + base + 2UL, right); }
+    const float4 res = eval_fast_vec4(a, b, alpha, beta, fast_op);
+    if (rem > 0) vstore_half_rte(res.s0, out_off + base, output);
+    if (rem > 1) vstore_half_rte(res.s1, out_off + base + 1UL, output);
+    if (rem > 2) vstore_half_rte(res.s2, out_off + base + 2UL, output);
+}
+
+__kernel void contiguous_fp32_vec4(
+    __global float* output, __global const float* left, __global const float* right,
+    ulong length, ulong out_off, ulong left_off, ulong right_off,
+    float alpha, float beta, uint fast_op, uint binary
+) {
+    const ulong base = (ulong)get_global_id(0) * 4UL;
+    if (base >= length) return;
+    if (base + 4UL <= length) {
+        const float4 a = vload4(0, left + left_off + base);
+        const float4 b = binary ? vload4(0, right + right_off + base) : (float4)(0.0f);
+        vstore4(eval_fast_vec4(a, b, alpha, beta, fast_op), 0, output + out_off + base);
+        return;
+    }
+    const uint rem = (uint)(length - base);
+    float4 a = (float4)(0.0f);
+    float4 b = (float4)(0.0f);
+    if (rem > 0) { a.s0 = left[left_off + base]; if (binary) b.s0 = right[right_off + base]; }
+    if (rem > 1) { a.s1 = left[left_off + base + 1UL]; if (binary) b.s1 = right[right_off + base + 1UL]; }
+    if (rem > 2) { a.s2 = left[left_off + base + 2UL]; if (binary) b.s2 = right[right_off + base + 2UL]; }
+    const float4 res = eval_fast_vec4(a, b, alpha, beta, fast_op);
+    if (rem > 0) output[out_off + base] = res.s0;
+    if (rem > 1) output[out_off + base + 1UL] = res.s1;
+    if (rem > 2) output[out_off + base + 2UL] = res.s2;
 }
 
 inline ulong strided_index(__private ulong* logical, ulong size, uint narrow) {

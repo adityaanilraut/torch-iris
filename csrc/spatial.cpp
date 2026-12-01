@@ -39,6 +39,24 @@ at::Tensor packed_optional(const std::optional<at::Tensor>& tensor) {
     return tensor->contiguous();
 }
 
+at::Tensor packed0(const at::Tensor& tensor) {
+    if (!tensor.defined()) {
+        return tensor;
+    }
+    if (tensor.is_contiguous() && tensor.storage_offset() == 0) {
+        return tensor;
+    }
+    return tensor.clone(at::MemoryFormat::Contiguous);
+}
+
+at::Tensor packed0_optional(const std::optional<at::Tensor>& tensor) {
+    if (!tensor || !tensor->defined()) {
+        return {};
+    }
+    check_fp(*tensor);
+    return packed0(*tensor);
+}
+
 std::array<int64_t, 2> dimensions(at::IntArrayRef values, const char* name) {
     TORCH_CHECK(values.size() == 1 || values.size() == 2, name, " must have one or two values");
     return {values[0], values.size() == 1 ? values[0] : values[1]};
@@ -122,10 +140,13 @@ at::Tensor conv3d_dispatch(const at::Tensor& input, const at::Tensor& weight, co
                                                         : dimensions3(output_padding, "output_padding");
     const int64_t n = input.size(0), c_in = input.size(1), id = input.size(2), ih = input.size(3), iw = input.size(4);
     const int64_t kd = weight.size(2), kh = weight.size(3), kw = weight.size(4);
+    TORCH_CHECK(input.scalar_type() == weight.scalar_type(), "Iris Conv3d input and weight dtypes must match");
     const bool fp16 = input.scalar_type() == at::kHalf;
-    const auto data = input.contiguous();
-    const auto kern = weight.contiguous();
-    const auto offset = packed_optional(bias);
+    const auto data = packed0(input);
+    const auto kern = packed0(weight);
+    const auto offset = packed0_optional(bias);
+    TORCH_CHECK(!offset.defined() || offset.scalar_type() == input.scalar_type(),
+                "Iris Conv3d bias dtype must match input dtype");
     if (!transposed) {
         const int64_t c_out = weight.size(0);
         const int64_t od = (id + 2 * pd - dd * (kd - 1) - 1) / sd + 1;
@@ -179,13 +200,15 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> conv3d_backward_dispatch(
     check_fp(grad);
     check_fp(input);
     check_fp(weight);
+    TORCH_CHECK(grad.scalar_type() == input.scalar_type() && weight.scalar_type() == input.scalar_type(),
+                "Iris Conv3d backward grad, input, and weight dtypes must match");
     const auto [sd, sh, sw] = dimensions3(stride, "stride");
     const auto [pd, ph, pw] = dimensions3(padding, "padding");
     const auto [dd, dh, dw] = dimensions3(dilation, "dilation");
     const bool fp16 = input.scalar_type() == at::kHalf;
-    const auto pg = grad.contiguous();
-    const auto px = input.contiguous();
-    const auto pw_t = weight.contiguous();
+    const auto pg = packed0(grad);
+    const auto px = packed0(input);
+    const auto pw_t = packed0(weight);
     at::Tensor gi, gw, gb;
     if (!transposed) {
         Conv3dParams p{static_cast<cl_int>(input.size(0)), static_cast<cl_int>(input.size(1)),
@@ -551,6 +574,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> layer_norm_backward(
     const auto param_dtype = param_fp16 ? at::kHalf : at::kFloat;
     TORCH_CHECK(grad.sizes() == input.sizes() && mean.numel() == config.rows && rstd.numel() == config.rows,
                 "Invalid Iris LayerNorm gradient shape");
+    TORCH_CHECK(grad.scalar_type() == input.scalar_type() &&
+                mean.scalar_type() == input.scalar_type() &&
+                rstd.scalar_type() == input.scalar_type(),
+                "Iris LayerNorm backward requires grad, mean, and rstd dtypes to match input dtype");
     const auto packed = input.contiguous();
     const auto packed_grad = grad.contiguous();
     const auto packed_mean = mean.contiguous();
