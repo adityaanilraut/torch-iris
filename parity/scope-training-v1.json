@@ -1,7 +1,7 @@
 {
   "scope": "iris-portable-training",
   "version": 1,
-  "reference": "PyTorch 2.12.1 CUDA on a physical NVIDIA GPU",
+  "reference": "PyTorch 2.15.0 CUDA on a physical NVIDIA GPU",
   "dtype": "FP32, FP16 autocast, and integer targets",
   "execution": "eager first-order autograd with SGD, Adam, and AdamW",
   "tolerances": {"rtol": 0.0002, "atol": 0.00001},

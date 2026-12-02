@@ -1,7 +1,7 @@
 {
   "scope": "iris-portable-operator-expansion",
   "version": 1,
-  "reference": "PyTorch 2.12.1 CUDA on a physical NVIDIA GPU",
+  "reference": "PyTorch 2.15.0 CUDA on a physical NVIDIA GPU",
   "dtype": "FP32, FP16, BF16, complex64, int64, int32, uint8, and bool",
   "execution": "eager forward and first-order backward for named variants",
   "tolerances": {"rtol": 0.0002, "atol": 0.00001},

@@ -74,7 +74,7 @@ def torch_metadata():
 
 def cuda_metadata(device):
     if torch.version.cuda is None or torch.version.hip or not torch.cuda.is_available():
-        raise RuntimeError("A PyTorch 2.12.1 CUDA build and a physical NVIDIA GPU are required")
+        raise RuntimeError("A PyTorch 2.15.0 CUDA build and a physical NVIDIA GPU are required")
     gpu = torch.cuda.get_device_properties(device)
     driver = subprocess.check_output(
         ["nvidia-smi", "--query-gpu=uuid,name,driver_version", "--format=csv,noheader"],
@@ -158,7 +158,7 @@ def run_iris(output, reference_path, wheel, scope, execute):
         if reference["scope_sha256"] != scope_digest(scope):
             raise RuntimeError("CUDA reference was generated from a different scope or workload revision")
         meta = reference["metadata"]
-        if (meta["torch"].split("+", 1)[0] != "2.12.1" or not meta["cuda_build"]
+        if (meta["torch"].split("+", 1)[0] != "2.15.0" or not meta["cuda_build"]
                 or not meta["nvidia_smi"]):
             raise RuntimeError("CUDA reference is missing its build or physical GPU driver information")
     nvidia_visible = any("nvidia" in (row.get("Name") or "").lower() for row in iris["windows_display_adapters"])
@@ -279,8 +279,8 @@ def main():
     args = parser.parse_args()
     if args.output.exists():
         parser.error("choose a fresh output path")
-    if torch.__version__.split("+", 1)[0] != "2.12.1":
-        parser.error(f"expected PyTorch 2.12.1, found {torch.__version__}")
+    if torch.__version__.split("+", 1)[0] != "2.15.0":
+        parser.error(f"expected PyTorch 2.15.0, found {torch.__version__}")
     scope, execute = scopes[args.scope]
     if args.mode == "cuda":
         if args.device.type != "cuda":

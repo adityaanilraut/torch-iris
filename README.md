@@ -6,34 +6,41 @@
 
 - **OS:** 64-bit Windows (Windows 10 / Windows 11)
 - **GPU & Driver:** Intel Iris Xe Graphics with an Intel graphics driver exposing OpenCL
-- **Python:** Python `3.12` (`>=3.12, <3.13`)
-- **PyTorch:** `torch==2.12.1` (CPU build)
+- **Python:** CPython `3.15` (`>=3.15, <3.16`, regular x64 build)
+- **PyTorch:** `torch==2.15.0` (CPU build)
+- **Runtime:** [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
 
 > **Note:** `torch-iris` claims PyTorch's `PrivateUse1` backend slot. It cannot be loaded in the same Python process as `torch-directml` (which also uses `PrivateUse1` and targets an older PyTorch version).
 
 ## Installation
 
-Install the CPU build of PyTorch first, then install `torch-iris` from PyPI.
+Create a Python 3.15 environment and install the CPU build of PyTorch.
 
 ```powershell
-py -3.12 -m venv .venv-iris
+py -3.15 -m venv .venv-iris
 $iris = '.\.venv-iris\Scripts\python.exe'
-& $iris -m pip install torch==2.12.1 --index-url https://download.pytorch.org/whl/cpu
-& $iris -m pip install torch-iris
+& $iris -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 ```
 
-You can also download a Windows x64 wheel from [GitHub Releases](https://github.com/adityaanilraut/torch-iris/releases) and pass its path to `pip install --no-deps`.
+Install the matching wheel from PyPI once 0.19.0 is published. Until then, build it from source.
+
+```powershell
+& $iris -m pip install "torch-iris>=0.19,<0.20"
+```
+
+You can also download a Windows x64 wheel from [GitHub Releases](https://github.com/adityaanilraut/torch-iris/releases) and pass its path to `pip install`.
 
 ### Build from source
 
-Requires **Visual Studio 2022 Build Tools** with the **Desktop development with C++** workload and a **Windows 10/11 SDK**. The repository bundles the Khronos OpenCL C headers (`third_party/opencl`) and loads the OpenCL runtime dynamically from your installed Intel graphics driver.
+Requires **Visual Studio 2026 Build Tools** with the **Desktop development with C++** workload and a **Windows 10/11 SDK**. The repository bundles the Khronos OpenCL C headers (`third_party/opencl`) and loads the OpenCL runtime dynamically from your installed Intel graphics driver.
 
 With the environment above and the x64 MSVC toolchain loaded, build from the repository root.
 
 ```powershell
-& $iris -m pip install setuptools wheel
+& $iris -m pip install setuptools wheel ninja
+$env:Path = "$(Split-Path -Parent (Resolve-Path $iris));$env:Path"
 & $iris -m pip wheel --no-build-isolation --no-deps --wheel-dir dist .
-& $iris -m pip install --force-reinstall --no-deps dist\torch_iris-0.18.3-cp312-cp312-win_amd64.whl
+& $iris -m pip install dist\torch_iris-0.19.0-cp315-cp315-win_amd64.whl
 ```
 
 ## Quick Start
@@ -68,7 +75,7 @@ print("Loss:", loss.item())
 For a complete end-to-end CNN training script on MNIST (with `AdamW(fused=True)`, checkpointing, and inference), see [`examples/mnist_iris.py`](examples/mnist_iris.py):
 
 ```powershell
-& $iris -m pip install torchvision==0.27.1 --index-url https://download.pytorch.org/whl/cpu
+& $iris -m pip install torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
 & $iris examples\mnist_iris.py
 ```
 
@@ -147,9 +154,9 @@ print(torch_iris.fallback_stats())  # {} when 100% native on Iris Xe
 ## Known Limitations & Performance Notes
 
 - **Storage limits.** `float64` and `complex128` allocations raise an error.
-  - Use `torch_iris.GradScaler()` instead of `torch.amp.GradScaler("iris")` (upstream PyTorch 2.12.1 casts the scale reciprocal to `float64`).
+  - Use `torch_iris.GradScaler()` instead of `torch.amp.GradScaler("iris")`.
   - For legacy `torch.jit.trace` with Iris inputs, pass `check_trace=False` (PyTorch's built-in trace checker casts outputs to `float64`) and validate outputs separately.
-- **DLPack interop:** PyTorch 2.12.1's generic `torch.from_dlpack()` does not map the `iris` device type; use `torch_iris.to_dlpack()` and `torch_iris.from_dlpack()`.
+- **DLPack interop:** The generic `torch.from_dlpack()` does not map the `iris` device type; use `torch_iris.to_dlpack()` and `torch_iris.from_dlpack()`.
 - **`mem_get_info()` unavailable:** Windows OpenCL drivers do not expose a reliable free-memory query. Use `torch_iris.get_device_properties()` for driver capacity/per-buffer limits and `torch_iris.memory_stats()` for bytes tracked by the `torch-iris` allocator.
 - **Performance guidance:** Large device-resident matrix multiplications and vision workloads benefit most from Iris Xe acceleration. Small tensors, recurrent layers, matrix factorizations, or transfer-heavy loops can be slower than CPU due to OpenCL launch and host/device copy overhead—always time the full step with `torch_iris.synchronize()`.
 
@@ -159,13 +166,13 @@ Install `pytest` (and `torchvision` for vision tests) in your environment and ru
 
 ```powershell
 & $iris -m pip install pytest
-& $iris -m pip install torchvision==0.27.1 --index-url https://download.pytorch.org/whl/cpu
+& $iris -m pip install torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
 
 # Run the unit and parity test suite
 & $iris -m pytest -p no:cacheprovider -q tests
 
 # Run standalone parity scopes against the built wheel
-$wheel = 'dist\torch_iris-0.18.3-cp312-cp312-win_amd64.whl'
+$wheel = 'dist\torch_iris-0.19.0-cp315-cp315-win_amd64.whl'
 foreach ($scope in 'forward', 'training', 'operators') {
     & $iris -m parity.run iris --scope $scope --wheel $wheel --output "parity-$scope.json"
     if ($LASTEXITCODE -ne 0) { throw "Parity failed for $scope" }
@@ -176,7 +183,7 @@ The hosted Windows job builds, installs, and imports the wheel and publishes its
 
 Run `& $iris -m parity.benchmark --cpu-threads 4 --output benchmark.json` for synchronized FP32 measurements of matrix multiplication, MLP and CNN training steps, causal attention, and a matrix multiplication with input and output copies included.
 
-Use the [bottleneck benchmark notebook](parity/torch_iris_bottleneck_benchmark.ipynb) for serial comparisons across 0.17.0, 0.18.0, 0.18.1, and 0.18.2 with Windows memory monitoring and OpenCL command profiling. The [0.18.2 performance report](docs/performance-0.18.2.md) and [hardware roofline](docs/hardware-0.18.2.md) record the workloads, measured results, and remaining limits. See the [0.18.3 release notes](docs/release-0.18.3.md) for the latest changes.
+Use the [bottleneck benchmark notebook](parity/torch_iris_bottleneck_benchmark.ipynb) for serial comparisons across 0.17.0, 0.18.0, 0.18.1, and 0.18.2 with Windows memory monitoring and OpenCL command profiling. The [0.18.2 performance report](docs/performance-0.18.2.md) and [hardware roofline](docs/hardware-0.18.2.md) record the workloads, measured results, and remaining limits. See the [0.18.3 release notes](docs/release-0.18.3.md) for the previous release.
 
 | Workload | Exercised scope | Executable coverage |
 | --- | --- | --- |

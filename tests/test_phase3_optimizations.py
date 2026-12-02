@@ -89,6 +89,29 @@ def test_vectorized_fp16_and_fp32_contiguous_ops_tails_offsets_and_nans():
         torch_iris.set_cpu_fallback_enabled(prev)
 
 
+@pytest.mark.parametrize("dtype", [torch.float32, pytest.param(torch.float16, marks=pytest.mark.requires_fp16)])
+def test_relu_preserves_nan_and_signed_zero_in_all_layouts(dtype):
+    host = torch.tensor([float("nan"), float("-nan"), float("-inf"), -2.0, -0.0,
+                         0.0, float("inf"), 2.0, float("nan")], dtype=dtype)
+    expected = torch.relu(host)
+    prev = _strict_mode()
+    try:
+        for strided in (False, True):
+            if strided:
+                data = torch.empty((host.numel(), 2), device="iris", dtype=dtype)[:, 0]
+                data.copy_(host)
+            else:
+                data = host.to("iris")
+
+            output = torch.empty_like(data)
+            for actual in (torch.relu(data), torch.ops.aten.relu.out(data, out=output), data.relu_()):
+                actual = actual.cpu()
+                torch.testing.assert_close(actual, expected, equal_nan=True)
+                torch.testing.assert_close(torch.signbit(actual[4:6]), torch.signbit(expected[4:6]))
+    finally:
+        torch_iris.set_cpu_fallback_enabled(prev)
+
+
 def test_vectorized_softmax_fwd_bwd_fp32_and_fp16():
     prev = _strict_mode()
     try:

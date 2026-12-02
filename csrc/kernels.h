@@ -38,16 +38,27 @@ __kernel void multiply_tensor(
     }
 }
 
+// Classify negative values by their IEEE-754 bits so drivers preserve NaNs and signed zero.
+inline float relu_value(float value) {
+    const uint bits = as_uint(value);
+    return as_float(bits > 0x80000000u && bits <= 0xff800000u ? 0u : bits);
+}
+
+inline float4 relu_values(float4 values) {
+    const uint4 bits = as_uint4(values);
+    const int4 negative = (bits > (uint4)(0x80000000u)) & (bits <= (uint4)(0xff800000u));
+    return as_float4(select(bits, (uint4)(0u), negative));
+}
+
 __kernel void relu_tensor(__global float* output, __global const float* input, ulong length) {
     const ulong v = get_global_id(0);
     const ulong base = v * 4;
     if (base + 3 < length) {
         const float4 x = vload4(0, input + base);
-        vstore4(select(x, (float4)(0.0f), x <= (float4)(0.0f)), 0, output + base);
+        vstore4(relu_values(x), 0, output + base);
     } else if (base < length) {
         for (ulong i = base; i < length; ++i) {
-            const float value = input[i];
-            output[i] = value <= 0.0f ? 0.0f : value;
+            output[i] = relu_value(input[i]);
         }
     }
 }
@@ -529,7 +540,7 @@ inline void eval_ew_item(__global float* output, __global const float* left, __g
     switch (op) {
         case ADD: write_float(output, dst, read_float(left, a, h) + alpha * read_float(right, b, h), h); break;
         case MULTIPLY: write_float(output, dst, read_float(left, a, h) * read_float(right, b, h), h); break;
-        case RELU: { const float v = read_float(left, a, h); write_float(output, dst, v <= 0.0f ? 0.0f : v, h); break; }
+        case RELU: write_float(output, dst, relu_value(read_float(left, a, h)), h); break;
         case COPY: write_float(output, dst, read_float(left, a, h), h); break;
         case FILL: write_float(output, dst, alpha, h); break;
         case SCALE: write_float(output, dst, alpha * read_float(left, a, h), h); break;
@@ -2618,7 +2629,7 @@ inline float4 eval_fast_vec4(float4 a, float4 b, float alpha, float beta, uint f
         case 4: return a * alpha;
         case 5: return a + alpha;
         case 6: return a - alpha;
-        case 7: return select(a, (float4)(0.0f), a <= (float4)(0.0f));
+        case 7: return relu_values(a);
         case 8: return a / (1.0f + exp(-a));
         case 9: return (0.5f * a) * (1.0f + erf(a * 0.7071067811865475f));
         case 10: return (0.5f * a) * (1.0f + tanh(0.7978845608028654f * fma((float4)(0.044715f), a * a * a, a)));

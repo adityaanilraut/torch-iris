@@ -1,7 +1,7 @@
 {
   "scope": "iris-portable-fp32-mlp-forward",
   "version": 1,
-  "reference": "PyTorch 2.12.1 CUDA on a physical NVIDIA GPU",
+  "reference": "PyTorch 2.15.0 CUDA on a physical NVIDIA GPU",
   "dtype": "torch.float32",
   "execution": "eager, torch.no_grad",
   "tolerances": {"rtol": 0.0001, "atol": 0.00001},

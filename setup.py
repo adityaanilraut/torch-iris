@@ -22,5 +22,5 @@ setup(
             extra_compile_args=["/std:c++20", "/O2"],
         )
     ],
-    cmdclass={"build_ext": BuildExtension.with_options(use_ninja=False)},
+    cmdclass={"build_ext": BuildExtension},
 )

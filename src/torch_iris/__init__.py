@@ -13,10 +13,10 @@ DeviceLike = torch.device | str | int | None
 try:
     __version__ = _distribution_version("torch-iris")
 except PackageNotFoundError:
-    __version__ = "0.18.3"
+    __version__ = "0.19.0"
 
-if torch.__version__.split("+", 1)[0] != "2.12.1":
-    raise ImportError(f"torch-iris requires PyTorch 2.12.1, found {torch.__version__}")
+if torch.__version__.split("+", 1)[0] != "2.15.0":
+    raise ImportError(f"torch-iris requires PyTorch 2.15.0, found {torch.__version__}")
 
 backend = torch._C._get_privateuse1_backend_name()
 if backend not in {"privateuseone", "iris"} or "torch_directml" in sys.modules:

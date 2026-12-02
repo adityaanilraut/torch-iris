@@ -1,4 +1,4 @@
-"""Generate the PyTorch 2.12.1 reference catalog and named workload inventory."""
+"""Generate the PyTorch 2.15.0 reference catalog and named workload inventory."""
 
 import argparse
 import json
@@ -20,8 +20,8 @@ def generator_name(fn):
 
 
 def inventory():
-    if torch.__version__.split("+", 1)[0] != "2.12.1":
-        raise RuntimeError(f"This inventory requires PyTorch 2.12.1, found {torch.__version__}")
+    if torch.__version__.split("+", 1)[0] != "2.15.0":
+        raise RuntimeError(f"This inventory requires PyTorch 2.15.0, found {torch.__version__}")
     from torch.testing._internal.common_methods_invocations import op_db
 
     opinfo = []
